@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.reservation.repository;
+package io.github.songuj.meetingroom.reservation.repository.jpa;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -7,13 +7,14 @@ import java.util.Optional;
 import org.springframework.stereotype.Repository;
 
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.repository.ReservationRepository;
 import lombok.RequiredArgsConstructor;
 
 @Repository
 @RequiredArgsConstructor       // ← final 필드(jpa)를 받는 생성자를 Lombok이 만들어 줌 (생성자 주입)
 public class JpaReservationRepository implements ReservationRepository {
 
-    private final ReservationJpaRepository jpa;
+    private final SpringDataReservationRepository jpa;
 
     @Override
     public Reservation save(Reservation reservation) {

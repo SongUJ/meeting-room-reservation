@@ -18,7 +18,7 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
-import io.github.songuj.meetingroom.reservation.repository.JpaReservationRepository;
+import io.github.songuj.meetingroom.reservation.repository.jpa.JpaReservationRepository;
 import io.github.songuj.meetingroom.room.entity.Room;
 
 // 저장소 계층만 띄우는 테스트 (컨트롤러·서비스는 안 뜸). 예전 MemoryReservationRepositoryTest를 옮긴 것

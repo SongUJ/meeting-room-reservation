@@ -9,10 +9,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.songuj.meetingroom.entity.Reservation;
-import io.github.songuj.meetingroom.entity.Room;
-import io.github.songuj.meetingroom.repository.RoomRepository;
-import io.github.songuj.meetingroom.service.ReservationService;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.service.ReservationService;
+import io.github.songuj.meetingroom.room.entity.Room;
+import io.github.songuj.meetingroom.room.repository.RoomRepository;
 
 // ⚠️ 실제 MySQL(meetingroom)에 붙는 테스트. DB가 떠 있고 테이블이 만들어져 있어야 한다 (README 7-4)
 @SpringBootTest

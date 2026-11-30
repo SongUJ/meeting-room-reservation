@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.repository;
+package io.github.songuj.meetingroom.reservation.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -6,7 +6,7 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Repository;
 
-import io.github.songuj.meetingroom.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import lombok.RequiredArgsConstructor;
 
 @Repository

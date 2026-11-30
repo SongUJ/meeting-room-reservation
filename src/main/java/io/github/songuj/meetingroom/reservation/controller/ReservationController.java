@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.controller;
+package io.github.songuj.meetingroom.reservation.controller;
 
 import java.net.URI;
 import java.util.List;
@@ -14,10 +14,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import io.github.songuj.meetingroom.dto.ReservationReqDTO;
-import io.github.songuj.meetingroom.dto.ReservationResDTO;
-import io.github.songuj.meetingroom.entity.Reservation;
-import io.github.songuj.meetingroom.service.ReservationService;
+import io.github.songuj.meetingroom.reservation.dto.ReservationReqDTO;
+import io.github.songuj.meetingroom.reservation.dto.ReservationResDTO;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.service.ReservationService;
 import jakarta.validation.Valid;
 
 // @RestController	return한 객체를 JSON으로 바꿔 응답 본문에 넣음

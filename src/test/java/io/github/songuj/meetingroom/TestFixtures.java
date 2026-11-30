@@ -4,8 +4,8 @@ import java.time.LocalDateTime;
 
 import org.springframework.test.util.ReflectionTestUtils;
 
-import io.github.songuj.meetingroom.entity.Reservation;
-import io.github.songuj.meetingroom.entity.Room;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.room.entity.Room;
 
 // 테스트용 엔티티를 만드는 도우미.
 // 엔티티는 id를 DB가 정해서 setter가 없다. DB 없이 "id가 이미 붙은 엔티티"가 필요할 때는

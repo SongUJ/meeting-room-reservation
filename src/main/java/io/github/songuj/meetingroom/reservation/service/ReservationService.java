@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.service;
+package io.github.songuj.meetingroom.reservation.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -6,10 +6,10 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import io.github.songuj.meetingroom.entity.Reservation;
-import io.github.songuj.meetingroom.entity.Room;
-import io.github.songuj.meetingroom.repository.ReservationRepository;
-import io.github.songuj.meetingroom.repository.RoomRepository;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.repository.ReservationRepository;
+import io.github.songuj.meetingroom.room.entity.Room;
+import io.github.songuj.meetingroom.room.repository.RoomRepository;
 
 @Service
 @Transactional(readOnly = true)              // 클래스 기본값: 조회용 (스냅샷·flush 없음)

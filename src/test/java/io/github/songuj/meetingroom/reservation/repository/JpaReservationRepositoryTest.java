@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.repository;
+package io.github.songuj.meetingroom.reservation.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,8 +17,9 @@ import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabas
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 
-import io.github.songuj.meetingroom.entity.Reservation;
-import io.github.songuj.meetingroom.entity.Room;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.repository.JpaReservationRepository;
+import io.github.songuj.meetingroom.room.entity.Room;
 
 // 저장소 계층만 띄우는 테스트 (컨트롤러·서비스는 안 뜸). 예전 MemoryReservationRepositoryTest를 옮긴 것
 // - @DataJpaTest: JPA 관련 빈만 띄우고, 테스트마다 트랜잭션을 열었다가 끝나면 롤백 → DB에 데이터가 남지 않음

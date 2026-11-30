@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.controller;
+package io.github.songuj.meetingroom.reservation.controller;
 
 import static io.github.songuj.meetingroom.TestFixtures.reservation;
 import static io.github.songuj.meetingroom.TestFixtures.room;
@@ -26,9 +26,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import io.github.songuj.meetingroom.entity.Reservation;
-import io.github.songuj.meetingroom.entity.Room;
-import io.github.songuj.meetingroom.service.ReservationService;
+import io.github.songuj.meetingroom.reservation.controller.ReservationController;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.service.ReservationService;
+import io.github.songuj.meetingroom.room.entity.Room;
 
 @WebMvcTest(ReservationController.class)
 class ReservationControllerTest {

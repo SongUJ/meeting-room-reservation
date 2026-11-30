@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.dto;
+package io.github.songuj.meetingroom.reservation.dto;
 
 import java.time.LocalDateTime;
 

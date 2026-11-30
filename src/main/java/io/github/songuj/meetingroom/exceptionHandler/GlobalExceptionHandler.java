@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.controller;
+package io.github.songuj.meetingroom.exceptionHandler;
 
 import java.util.NoSuchElementException;
 
@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import io.github.songuj.meetingroom.dto.ErrorResDTO;
+import io.github.songuj.meetingroom.reservation.dto.ErrorResDTO;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {

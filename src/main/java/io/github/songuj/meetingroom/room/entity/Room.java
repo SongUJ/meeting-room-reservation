@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.entity;
+package io.github.songuj.meetingroom.room.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

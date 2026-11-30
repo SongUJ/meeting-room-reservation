@@ -1,4 +1,4 @@
-package io.github.songuj.meetingroom.service;
+package io.github.songuj.meetingroom.reservation.service;
 
 import static io.github.songuj.meetingroom.TestFixtures.reservation;
 import static io.github.songuj.meetingroom.TestFixtures.room;
@@ -18,10 +18,11 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import io.github.songuj.meetingroom.entity.Reservation;
-import io.github.songuj.meetingroom.entity.Room;
-import io.github.songuj.meetingroom.repository.ReservationRepository;
-import io.github.songuj.meetingroom.repository.RoomRepository;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.repository.ReservationRepository;
+import io.github.songuj.meetingroom.reservation.service.ReservationService;
+import io.github.songuj.meetingroom.room.entity.Room;
+import io.github.songuj.meetingroom.room.repository.RoomRepository;
 
 class ReservationServiceTest {
     // 테스트에 쓸 시각 3개 (05와 같은 방식)

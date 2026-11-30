@@ -1,8 +1,8 @@
-package io.github.songuj.meetingroom.dto;
+package io.github.songuj.meetingroom.reservation.dto;
 
 import java.time.LocalDateTime;
 
-import io.github.songuj.meetingroom.entity.Reservation;
+import io.github.songuj.meetingroom.reservation.entity.Reservation;
 
 public record ReservationResDTO(
     Long id,

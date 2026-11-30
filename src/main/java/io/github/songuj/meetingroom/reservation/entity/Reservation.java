@@ -1,7 +1,8 @@
-package io.github.songuj.meetingroom.entity;
+package io.github.songuj.meetingroom.reservation.entity;
 
 import java.time.LocalDateTime;
 
+import io.github.songuj.meetingroom.room.entity.Room;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;

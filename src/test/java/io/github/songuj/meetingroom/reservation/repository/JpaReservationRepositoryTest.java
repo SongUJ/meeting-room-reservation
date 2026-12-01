@@ -120,4 +120,28 @@ class JpaReservationRepositoryTest {
 
         assertFalse(repository.existsOverlap(roomB.getId(), ten, eleven));
     }
+
+    // ---- 하한 조건(start_at >= 요청 시작 - 24시간) ----
+
+    @Test
+    void 전날_시작한_24시간_예약과_겹치면_true() {
+        // 기존: 11-10 11:00 ~ 11-11 11:00 (정확히 24시간, 요청보다 23시간 먼저 시작)
+        // 요청: 11-11 10:00 ~ 10:30 → 하한 = 11-10 10:00 → 기존 시작(11-10 11:00)이 하한 안쪽이라 찾아야 한다
+        repository.save(new Reservation(roomA, "홍길동", eleven.minusDays(1), eleven));
+
+        assertTrue(repository.existsOverlap(roomA.getId(), ten, tenHalf));
+    }
+
+    @Test
+    void 하한보다_먼저_시작한_예약은_보지_않는다_그래서_24시간_검증이_필요하다() {
+        // 저장소에 직접 넣어서 서비스의 24시간 검증을 우회한 "있어서는 안 되는" 예약
+        // 기존: 11-10 09:00 ~ 11-11 10:30 (25시간 30분) → 요청 11-11 10:00 ~ 10:30 과 실제로 겹친다
+        // 그런데 하한(11-10 10:00)보다 먼저 시작해서 쿼리가 아예 안 본다 → false (겹침을 놓침)
+        repository.save(new Reservation(roomA, "홍길동", ten.minusDays(1).minusHours(1), tenHalf));
+
+        assertFalse(repository.existsOverlap(roomA.getId(), ten, tenHalf));
+        // ⚠️ 이 테스트는 "버그가 아니라 전제"를 기록한다.
+        //    하한 조건은 24시간보다 긴 예약이 없다는 전제에 기대므로, 서비스가 24시간 초과를 반드시 막아야 한다
+        //    (ReservationServiceTest의 24시간_검증 테스트와 짝)
+    }
 }

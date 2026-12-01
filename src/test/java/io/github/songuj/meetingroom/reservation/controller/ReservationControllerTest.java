@@ -26,7 +26,6 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-import io.github.songuj.meetingroom.reservation.controller.ReservationController;
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import io.github.songuj.meetingroom.reservation.service.ReservationService;
 import io.github.songuj.meetingroom.room.entity.Room;

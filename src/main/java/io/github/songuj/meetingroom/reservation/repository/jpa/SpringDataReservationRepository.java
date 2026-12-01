@@ -3,11 +3,25 @@ package io.github.songuj.meetingroom.reservation.repository.jpa;
 import java.time.LocalDateTime;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 
 public interface SpringDataReservationRepository extends JpaRepository<Reservation, Long> {
     
-    boolean existsByRoomIdAndStartAtLessThanAndEndAtGreaterThan(Long roomId, LocalDateTime end, LocalDateTime start);
-
+    @Query("""
+            select count(r) > 0 from Reservation r
+             where r.room.id = :roomId
+               and r.startAt >= :lowerBound
+               and r.startAt < :endAt
+               and r.endAt   > :startAt
+            """)
+    boolean existsOverlapWithLowerBound(
+        @Param("roomId") Long roomId,
+        @Param("startAt") LocalDateTime startAt,
+        @Param("endAt") LocalDateTime endAt,
+        @Param("lowerBound") LocalDateTime lowerBound
+    );
+    
 }

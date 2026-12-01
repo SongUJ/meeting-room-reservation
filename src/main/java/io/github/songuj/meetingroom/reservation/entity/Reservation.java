@@ -1,5 +1,6 @@
 package io.github.songuj.meetingroom.reservation.entity;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 import io.github.songuj.meetingroom.room.entity.Room;
@@ -21,6 +22,8 @@ import lombok.NoArgsConstructor;
 @Getter 
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Reservation {
+
+    public static final Duration MAX_DURATION = Duration.ofHours(24);
 
     @Id 
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -3,7 +3,9 @@ package io.github.songuj.meetingroom.reservation.service;
 import static io.github.songuj.meetingroom.TestFixtures.reservation;
 import static io.github.songuj.meetingroom.TestFixtures.room;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -104,6 +106,94 @@ class ReservationServiceTest {
 
         // then
         verify(reservationRepository, never()).save(any());
+    }
+
+    // ---- 최대 예약 길이(24시간) 검증: 하한 조건(start - 24시간)의 전제를 지키는 코드 ----
+
+    @Test
+    void 정확히_24시간이면_예약된다() {
+        // given - compareTo(24시간) == 0 → 허용
+        LocalDateTime nextDayTen = ten.plusHours(24);
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(roomA));
+        when(reservationRepository.existsOverlap(1L, ten, nextDayTen)).thenReturn(false);
+        when(reservationRepository.save(any())).thenReturn(saved);
+
+        // when
+        reservationService.reserve(1L, "홍길동", ten, nextDayTen);
+
+        // then
+        verify(reservationRepository).save(any());
+    }
+
+    @Test
+    void 최대_길이를_1분이라도_넘으면_예외가_나고_저장소를_부르지_않는다() {
+        // given - 24시간 1분. toHours()로 비교했다면 24로 잘려서 통과했을 값
+        LocalDateTime overByOneMinute = ten.plusHours(24).plusMinutes(1);
+
+        // when + then
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> reservationService.reserve(1L, "홍길동", ten, overByOneMinute));
+        assertEquals("예약은 최대 24시간까지 가능합니다.", e.getMessage());
+
+        // then - 검사에서 막혀서 겹침 조회·저장까지 안 간다
+        verifyNoInteractions(reservationRepository);
+    }
+
+    // ---- isAvailable(): 겹침 조회 API ----
+
+    @Test
+    void 겹치는_예약이_없으면_true() {
+        // given
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(roomA));
+        when(reservationRepository.existsOverlap(1L, ten, eleven)).thenReturn(false);
+
+        // when + then
+        assertTrue(reservationService.isAvailable(1L, ten, eleven));
+    }
+
+    @Test
+    void 겹치는_예약이_있으면_false이고_예외가_아니다() {
+        // given
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(roomA));
+        when(reservationRepository.existsOverlap(1L, ten, eleven)).thenReturn(true);
+
+        // when + then - reserve()와 달리 IllegalStateException(409)을 던지지 않는다
+        assertFalse(reservationService.isAvailable(1L, ten, eleven));
+    }
+
+    @Test
+    void isAvailable도_예약을_저장하지_않는다() {
+        // given
+        when(roomRepository.findById(1L)).thenReturn(Optional.of(roomA));
+        when(reservationRepository.existsOverlap(1L, ten, eleven)).thenReturn(false);
+
+        // when
+        reservationService.isAvailable(1L, ten, eleven);
+
+        // then - 조회만 해야 한다 (reserve()를 재사용했다면 여기서 걸린다)
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void isAvailable도_없는_회의실이면_예외() {
+        // given
+        when(roomRepository.findById(99L)).thenReturn(Optional.empty());
+
+        // when + then
+        assertThrows(IllegalArgumentException.class,
+                () -> reservationService.isAvailable(99L, ten, eleven));
+        verify(reservationRepository, never()).existsOverlap(any(), any(), any());
+    }
+
+    @Test
+    void isAvailable도_24시간을_넘으면_예외() {
+        // given - reserve()와 같은 검사(validateAndGetRoom)를 쓰는지 확인
+        LocalDateTime overByOneMinute = ten.plusHours(24).plusMinutes(1);
+
+        // when + then
+        assertThrows(IllegalArgumentException.class,
+                () -> reservationService.isAvailable(1L, ten, overByOneMinute));
+        verifyNoInteractions(reservationRepository);
     }
 
     @Test

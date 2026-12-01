@@ -1,5 +1,6 @@
 package io.github.songuj.meetingroom.reservation.service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -25,17 +26,11 @@ public class ReservationService {
 
     @Transactional                           // 쓰는 메서드만 readOnly를 덮어씀
     public Reservation reserve(Long roomId, String reservedBy, LocalDateTime start, LocalDateTime end) {
-        if (!end.isAfter(start)) {   // 종료가 시작보다 뒤가 아니면(거꾸로이거나 같으면) 거부
-            throw new IllegalArgumentException("종료 시각이 시작 시각보다 뒤여야 합니다.");
-        }
-
-        // 요청에 들어온 회의실 id가 DB에 없으면 → 일단 400 (README 7-1 질문: 400? 404? 직접 정하기)
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회의실입니다. id=" + roomId));
+        Room room = validateAndGetRoom(roomId, start, end);
 
         boolean overlap = reservationRepository.existsOverlap(roomId, start, end);
 
-        if(overlap) {
+        if (overlap) {
             throw new IllegalStateException("이미 예약된 회의실 입니다.");
         }
 
@@ -56,4 +51,25 @@ public class ReservationService {
         reservationRepository.deleteById(id);
     }
 
+    public boolean isAvailable(Long roomId, LocalDateTime start, LocalDateTime end) {
+        validateAndGetRoom(roomId, start, end);   // 돌려받은 Room은 여기서는 안 씀
+
+        return !reservationRepository.existsOverlap(roomId, start, end);
+    }
+
+    // reserve()와 isAvailable()이 같이 쓰는 입력 검사. 통과하면 회의실을 찾아서 돌려줌
+    // (private 메서드라 @Transactional과 관계없이, 부른 메서드의 트랜잭션 안에서 실행됨)
+    private Room validateAndGetRoom(Long roomId, LocalDateTime start, LocalDateTime end) {
+        if(!end.isAfter(start)) {   // 종료가 시작보다 뒤가 아니면(거꾸로이거나 같으면) 거부
+            throw new IllegalArgumentException("종료 시각이 시작 시각보다 뒤여야 합니다.");
+        }
+
+        if(Duration.between(start, end).compareTo(Reservation.MAX_DURATION) > 0) {
+            throw new IllegalArgumentException("예약은 최대 24시간까지 가능합니다.");
+        }
+
+        // 요청에 들어온 회의실 id가 DB에 없으면 → 일단 400 (README 7-1 질문: 400? 404? 직접 정하기)
+        return roomRepository.findById(roomId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회의실입니다. id=" + roomId));
+    }
 }

@@ -37,9 +37,11 @@ public class JpaReservationRepository implements ReservationRepository {
     }
 
     // 겹침 조건: 기존 시작 < 요청 끝 AND 기존 끝 > 요청 시작
-    // 메서드 이름의 조건 순서(StartAtLessThan → EndAtGreaterThan)대로 값이 들어가서 end, start 순서로 넘긴다
+    // 메서드 이름의 조건 순서(StartAtLessThan → EndAtGreaterThan)대로 값이 들어가서 start, end 순서로 넘긴다
     @Override
     public boolean existsOverlap(Long roomId, LocalDateTime start, LocalDateTime end) {
-        return jpa.existsByRoomIdAndStartAtLessThanAndEndAtGreaterThan(roomId, end, start);
+        LocalDateTime lowerBound = start.minus(Reservation.MAX_DURATION);
+
+        return jpa.existsOverlapWithLowerBound(roomId, start, end, lowerBound);
     }
 }

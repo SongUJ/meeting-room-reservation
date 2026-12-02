@@ -16,4 +16,6 @@ public interface ReservationRepository {
     void deleteById(Long id);
 
     boolean existsOverlap(Long roomId, LocalDateTime start, LocalDateTime end);
+
+    List<Reservation> findPage(int page, int size);
 }

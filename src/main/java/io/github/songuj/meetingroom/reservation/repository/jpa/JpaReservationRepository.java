@@ -4,6 +4,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
@@ -43,5 +46,11 @@ public class JpaReservationRepository implements ReservationRepository {
         LocalDateTime lowerBound = start.minus(Reservation.MAX_DURATION);
 
         return jpa.existsOverlapWithLowerBound(roomId, start, end, lowerBound);
+    }
+
+    @Override 
+    public List<Reservation> findPage(int page, int size) {
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
+        return jpa.findPage(pageable);
     }
 }

@@ -36,6 +36,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-actuator'
 	runtimeOnly   'com.mysql:mysql-connector-j'
 	implementation 'com.github.gavlyukovskiy:p6spy-spring-boot-starter:2.1.0'   // 2.x = Spring Boot 4용 (1.x는 Boot 3용이라 Boot 4에서는 조용히 동작 안 함)
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'     // Swagger UI: 3.x = Spring Boot 4용 (3.2.0은 Boot 4.1.2 기준), 2.x는 Boot 3용
 
 	// Lombok: 컴파일할 때 getter·생성자 코드를 만들어 넣는 도구 (실행 파일에는 안 들어감)
 	compileOnly 'org.projectlombok:lombok'

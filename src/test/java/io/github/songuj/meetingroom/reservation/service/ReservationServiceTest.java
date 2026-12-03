@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -239,5 +240,40 @@ class ReservationServiceTest {
 
         // then
         verify(reservationRepository, never()).deleteById(any());
+    }
+
+    // ---- findPage(): 목록 페이징 (범위 검증은 서비스 책임 → 여기서 확인) ----
+
+    @Test
+    void 한_페이지_크기가_최대를_넘으면_예외가_나고_저장소를_부르지_않는다() {
+        // when + then - MAX_PAGE_SIZE(100) + 1
+        assertThrows(IllegalArgumentException.class,
+                () -> reservationService.findPage(0, ReservationService.MAX_PAGE_SIZE + 1));
+
+        // then - 100만 건 테이블에 큰 조회가 나가기 전에 막는다
+        verifyNoInteractions(reservationRepository);
+    }
+
+    @Test
+    void 페이지_번호가_음수면_예외가_나고_저장소를_부르지_않는다() {
+        // when + then
+        assertThrows(IllegalArgumentException.class,
+                () -> reservationService.findPage(-1, 20));
+
+        verifyNoInteractions(reservationRepository);
+    }
+
+    @Test
+    void 정상_범위면_저장소의_findPage를_그대로_부르고_결과를_돌려준다() {
+        // given
+        List<Reservation> page = List.of(saved);
+        when(reservationRepository.findPage(0, 20)).thenReturn(page);
+
+        // when
+        List<Reservation> result = reservationService.findPage(0, 20);
+
+        // then - 받은 값(0, 20)을 바꾸지 않고 넘기고, 저장소가 준 목록을 그대로 돌려준다
+        assertEquals(page, result);
+        verify(reservationRepository).findPage(0, 20);
     }
 }

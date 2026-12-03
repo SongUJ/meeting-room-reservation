@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.NoSuchElementException;
 
 import org.junit.jupiter.api.Test;
@@ -161,5 +162,45 @@ class ReservationControllerTest {
                 .andDo(print())
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("예약을 찾을 수 없습니다."));
+    }
+
+    // ---- 목록: GET /reservations?page=&size= ----
+
+    @Test
+    void 목록을_파라미터_없이_부르면_서비스에_기본값_0과_20이_넘어간다() throws Exception {
+        // given
+        when(reservationService.findPage(0, 20)).thenReturn(List.of());
+
+        // when + then
+        mockMvc.perform(get("/reservations"))
+                .andDo(print())
+                .andExpect(status().isOk());
+
+        // then - @RequestParam(defaultValue = "0"), (defaultValue = "20")이 적용됐는지
+        verify(reservationService).findPage(0, 20);
+    }
+
+    @Test
+    void 서비스가_돌려준_목록이_JSON_배열로_나간다() throws Exception {
+        // given
+        LocalDateTime start = LocalDateTime.of(2026, 11, 13, 10, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 11, 13, 11, 0);
+        Room roomA = room(1L, "A회의실");
+        Room roomB = room(2L, "B회의실");
+        List<Reservation> page = List.of(
+                reservation(2L, roomB, "김철수", start, end),
+                reservation(1L, roomA, "홍길동", start, end));
+
+        when(reservationService.findPage(1, 2)).thenReturn(page);
+
+        // when + then
+        mockMvc.perform(get("/reservations").param("page", "1").param("size", "2"))
+                .andDo(print())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))          // 배열 길이
+                .andExpect(jsonPath("$[0].id").value(2))             // 서비스가 준 순서 그대로
+                .andExpect(jsonPath("$[0].room").value("B회의실"))
+                .andExpect(jsonPath("$[1].id").value(1))
+                .andExpect(jsonPath("$[1].room").value("A회의실"));
     }
 }

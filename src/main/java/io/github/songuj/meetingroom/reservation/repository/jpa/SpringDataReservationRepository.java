@@ -2,8 +2,10 @@ package io.github.songuj.meetingroom.reservation.repository.jpa;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,7 +28,10 @@ public interface SpringDataReservationRepository extends JpaRepository<Reservati
         @Param("lowerBound") LocalDateTime lowerBound
     );
 
-    @Query("select r from Reservation r")
+    @Query("select r from Reservation r join fetch r.room")
     List<Reservation> findPage(Pageable pageable);
+
+    @EntityGraph(attributePaths = "room")
+    Optional<Reservation> findWithRoomById(Long id);
     
 }

@@ -26,12 +26,7 @@ public class JpaReservationRepository implements ReservationRepository {
 
     @Override
     public Optional<Reservation> findById(Long id) {
-        return jpa.findById(id);
-    }
-
-    @Override
-    public List<Reservation> findAll() {
-        return jpa.findAll();
+        return jpa.findWithRoomById(id);
     }
 
     @Override

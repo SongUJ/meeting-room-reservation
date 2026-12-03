@@ -7,8 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +30,7 @@ import io.github.songuj.meetingroom.room.entity.Room;
 //   (실제로 돌아갈 DB에서 메서드 이름 쿼리·겹침 조건이 맞는지 확인하려고)
 // - @Import: @DataJpaTest는 Spring Data 저장소만 띄우고 우리가 만든 @Repository 클래스는 안 띄워서 직접 넣는다
 // ⚠️ MySQL이 떠 있고 테이블이 만들어져 있어야 한다 (README 7-4)
-@DataJpaTest
+@DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")  // ← 통계 켜기
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(JpaReservationRepository.class)
 class JpaReservationRepositoryTest {
@@ -143,5 +146,24 @@ class JpaReservationRepositoryTest {
         // ⚠️ 이 테스트는 "버그가 아니라 전제"를 기록한다.
         //    하한 조건은 24시간보다 긴 예약이 없다는 전제에 기대므로, 서비스가 24시간 초과를 반드시 막아야 한다
         //    (ReservationServiceTest의 24시간_검증 테스트와 짝)
+    }
+
+    @Test
+    void 목록을_조회하고_회의실_이름을_꺼내도_쿼리는_1번이다() {
+        Room roomC = em.persist(new Room("테스트회의실C", 4));
+        repository.save(new Reservation(roomA, "홍길동", ten, eleven));
+        repository.save(new Reservation(roomB, "홍길동", ten, eleven));
+        repository.save(new Reservation(roomC, "홍길동", ten, eleven));
+        em.flush();
+        em.clear();          // 1차 캐시를 비워야 회의실도 DB에서 가져와요
+
+        Statistics stats = em.getEntityManager().getEntityManagerFactory()
+                .unwrap(SessionFactory.class).getStatistics();
+        stats.clear();       // 여기까지 센 숫자는 버림
+
+        List<Reservation> page = repository.findPage(0, 10);
+        page.forEach(r -> r.getRoom().getName());    // 컨트롤러가 DTO 만들 때 하는 일
+
+        assertEquals(1, stats.getPrepareStatementCount());
     }
 }

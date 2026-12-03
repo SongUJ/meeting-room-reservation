@@ -16,6 +16,8 @@ import io.github.songuj.meetingroom.room.repository.RoomRepository;
 @Transactional(readOnly = true)              // 클래스 기본값: 조회용 (스냅샷·flush 없음)
 public class ReservationService {
 
+    public static final int MAX_PAGE_SIZE = 100;
+
     private final ReservationRepository reservationRepository;
     private final RoomRepository roomRepository;
 
@@ -41,10 +43,6 @@ public class ReservationService {
         return reservationRepository.findById(id).orElseThrow();
     }
 
-    public List<Reservation> findAll() {
-        return reservationRepository.findAll();
-    }
-
     @Transactional
     public void deleteById(Long id) {
         findById(id);                    // 없으면 여기서 NoSuchElementException이 나고 아래 줄은 실행 안 됨
@@ -55,6 +53,14 @@ public class ReservationService {
         validateAndGetRoom(roomId, start, end);   // 돌려받은 Room은 여기서는 안 씀
 
         return !reservationRepository.existsOverlap(roomId, start, end);
+    }
+
+    public List<Reservation> findPage(int page, int size) {
+        if(page < 0 || size < 1 || size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException("page는 0 이상, size는 1~" + MAX_PAGE_SIZE + " 사이여야 합니다.");
+        }
+
+        return reservationRepository.findPage(page, size);
     }
 
     // reserve()와 isAvailable()이 같이 쓰는 입력 검사. 통과하면 회의실을 찾아서 돌려줌

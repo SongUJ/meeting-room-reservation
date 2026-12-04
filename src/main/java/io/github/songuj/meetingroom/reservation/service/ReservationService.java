@@ -1,6 +1,5 @@
 package io.github.songuj.meetingroom.reservation.service;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -66,13 +65,7 @@ public class ReservationService {
     // reserve()와 isAvailable()이 같이 쓰는 입력 검사. 통과하면 회의실을 찾아서 돌려줌
     // (private 메서드라 @Transactional과 관계없이, 부른 메서드의 트랜잭션 안에서 실행됨)
     private Room validateAndGetRoom(Long roomId, LocalDateTime start, LocalDateTime end) {
-        if(!end.isAfter(start)) {   // 종료가 시작보다 뒤가 아니면(거꾸로이거나 같으면) 거부
-            throw new IllegalArgumentException("종료 시각이 시작 시각보다 뒤여야 합니다.");
-        }
-
-        if(Duration.between(start, end).compareTo(Reservation.MAX_DURATION) > 0) {
-            throw new IllegalArgumentException("예약은 최대 24시간까지 가능합니다.");
-        }
+        Reservation.validateTime(start, end);   // 시간 규칙(종료 > 시작, 24시간 이하)은 엔티티 한 곳에만 있음
 
         // 요청에 들어온 회의실 id가 DB에 없으면 → 일단 400 (README 7-1 질문: 400? 404? 직접 정하기)
         return roomRepository.findById(roomId)

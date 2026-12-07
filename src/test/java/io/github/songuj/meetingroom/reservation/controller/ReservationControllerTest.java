@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -202,5 +203,87 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$[0].room").value("B회의실"))
                 .andExpect(jsonPath("$[1].id").value(1))
                 .andExpect(jsonPath("$[1].room").value("A회의실"));
+    }
+
+    // ---- 시간 변경: PATCH /reservations/{id} ----
+
+    // 11:00~12:00으로 바꾸는 요청 본문 (시간 2개만)
+    String timeBody = """
+            {"start":"2026-11-13T11:00:00","end":"2026-11-13T12:00:00"}
+            """;
+
+    // start만 빠짐(null)
+    String noStartTimeBody = """
+            {"end":"2026-11-13T12:00:00"}
+            """;
+
+    @Test
+    void 시간을_바꾸면_200과_바뀐_예약을_준다() throws Exception {
+        // given - 서비스가 시간이 바뀐 예약을 돌려준다고 정함
+        LocalDateTime start = LocalDateTime.of(2026, 11, 13, 11, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 11, 13, 12, 0);
+        Reservation changed = reservation(1L, room(1L, "A회의실"), "홍길동", start, end);
+
+        when(reservationService.changeTime(1L, start, end)).thenReturn(changed);
+
+        // when + then - 201도 204도 아닌 200, 본문에 바뀐 예약
+        mockMvc.perform(patch("/reservations/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(timeBody))
+                .andDo(print())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.room").value("A회의실"));
+
+        // then - URL의 {id}와 본문의 시간 2개가 서비스에 그대로 넘어갔는지
+        verify(reservationService).changeTime(1L, start, end);
+    }
+
+    @Test
+    void 시간_변경에서_start가_없으면_400이고_서비스를_부르지_않는다() throws Exception {
+        // when + then - @Valid + @NotNull에서 막힘
+        mockMvc.perform(patch("/reservations/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(noStartTimeBody))
+                .andDo(print())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("start 값이 비어 있습니다."));
+
+        verify(reservationService, never()).changeTime(any(), any(), any());
+    }
+
+    @Test
+    void 시간_변경에서_다른_예약과_겹치면_409() throws Exception {
+        // given
+        LocalDateTime start = LocalDateTime.of(2026, 11, 13, 11, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 11, 13, 12, 0);
+
+        when(reservationService.changeTime(1L, start, end))
+                .thenThrow(new IllegalStateException("이미 예약된 회의실 입니다."));
+
+        // when + then
+        mockMvc.perform(patch("/reservations/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(timeBody))
+                .andDo(print())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("이미 예약된 회의실 입니다."));
+    }
+
+    @Test
+    void 없는_번호의_시간을_바꾸면_404() throws Exception {
+        // given
+        LocalDateTime start = LocalDateTime.of(2026, 11, 13, 11, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 11, 13, 12, 0);
+
+        when(reservationService.changeTime(99L, start, end)).thenThrow(new NoSuchElementException());
+
+        // when + then
+        mockMvc.perform(patch("/reservations/99")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(timeBody))
+                .andDo(print())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("예약을 찾을 수 없습니다."));
     }
 }

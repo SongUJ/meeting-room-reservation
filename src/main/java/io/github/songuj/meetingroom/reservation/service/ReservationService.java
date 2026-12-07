@@ -62,6 +62,27 @@ public class ReservationService {
         return reservationRepository.findPage(page, size);
     }
 
+    // 예약 시간 변경. 순서: 찾기 → 시간 검증 → 겹침 검사(자기 자신 제외) → 변경
+    @Transactional
+    public Reservation changeTime(Long id, LocalDateTime start, LocalDateTime end) {
+        // [1] 없으면 NoSuchElementException → 404. @EntityGraph라 회의실(Room)도 같이 옴
+        Reservation reservation = reservationRepository.findById(id).orElseThrow();
+
+        // [2] 시간 규칙 검사를 겹침 쿼리보다 먼저 (잘못된 값으로 DB 조회를 하지 않게)
+        Reservation.validateTime(start, end);
+
+        // [3] 자기 자신은 빼고 겹치는 예약이 있으면 409
+        if (reservationRepository.existsOverlapExcluding(reservation.getRoom().getId(), start, end, id)) {
+            throw new IllegalStateException("이미 예약된 회의실 입니다.");
+        }
+
+        // [4] 검사를 모두 통과한 뒤에 변경 (먼저 바꾸면 [3]의 쿼리 전에 자동 flush로 UPDATE가 나감)
+        reservation.changeTime(start, end);
+
+        // [5] save() 없음 → 커밋할 때 변경 감지가 UPDATE를 보냄
+        return reservation;
+    }
+
     // reserve()와 isAvailable()이 같이 쓰는 입력 검사. 통과하면 회의실을 찾아서 돌려줌
     // (private 메서드라 @Transactional과 관계없이, 부른 메서드의 트랜잭션 안에서 실행됨)
     private Room validateAndGetRoom(Long roomId, LocalDateTime start, LocalDateTime end) {

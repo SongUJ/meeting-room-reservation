@@ -15,5 +15,7 @@ public interface ReservationRepository {
 
     boolean existsOverlap(Long roomId, LocalDateTime start, LocalDateTime end);
 
+    boolean existsOverlapExcluding(Long roomId, LocalDateTime start, LocalDateTime end, Long excludeId);
+
     List<Reservation> findPage(int page, int size);
 }

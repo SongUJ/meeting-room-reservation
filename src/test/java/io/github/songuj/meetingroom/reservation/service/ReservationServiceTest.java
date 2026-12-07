@@ -31,6 +31,7 @@ class ReservationServiceTest {
     // 테스트에 쓸 시각 3개 (05와 같은 방식)
     LocalDateTime ten    = LocalDateTime.of(2026, 11, 13, 10, 0);
     LocalDateTime eleven = LocalDateTime.of(2026, 11, 13, 11, 0);
+    LocalDateTime noon   = LocalDateTime.of(2026, 11, 13, 12, 0);
 
     Room roomA = room(1L, "A회의실");
     Reservation saved = reservation(1L, roomA, "홍길동", ten, eleven);
@@ -275,5 +276,65 @@ class ReservationServiceTest {
         // then - 받은 값(0, 20)을 바꾸지 않고 넘기고, 저장소가 준 목록을 그대로 돌려준다
         assertEquals(page, result);
         verify(reservationRepository).findPage(0, 20);
+    }
+
+    // ---- changeTime(): 시간 변경 (찾기 → 검증 → 겹침 검사(자기 제외) → 변경) ----
+
+    @Test
+    void 겹치지_않으면_시간이_바뀌고_save는_부르지_않는다() {
+        // given - saved: 1번 예약, A회의실, 10:00~11:00
+        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+        when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(false);
+
+        // when
+        Reservation result = reservationService.changeTime(1L, eleven, noon);
+
+        // then - 엔티티의 시간이 바뀌었다
+        assertEquals(eleven, result.getStartAt());
+        assertEquals(noon, result.getEndAt());
+
+        // then - UPDATE는 커밋 때 변경 감지에 맡기므로 save()를 부르지 않는다
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void 다른_예약과_겹치면_예외가_나고_시간은_그대로다() {
+        // given
+        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+        when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(true);
+
+        // when + then - 409로 바뀌는 예외
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> reservationService.changeTime(1L, eleven, noon));
+        assertEquals("이미 예약된 회의실 입니다.", e.getMessage());
+
+        // then - 겹침 검사가 변경보다 먼저라서 엔티티는 안 바뀌었다
+        assertEquals(ten, saved.getStartAt());
+        assertEquals(eleven, saved.getEndAt());
+    }
+
+    @Test
+    void 없는_예약이면_예외가_나고_겹침_조회를_하지_않는다() {
+        // given
+        when(reservationRepository.findById(99L)).thenReturn(Optional.empty());
+
+        // when + then - 404로 바뀌는 예외
+        assertThrows(NoSuchElementException.class,
+                () -> reservationService.changeTime(99L, eleven, noon));
+
+        verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
+    }
+
+    @Test
+    void 시간이_거꾸로면_예외가_나고_겹침_조회를_하지_않는다() {
+        // given
+        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+
+        // when + then
+        assertThrows(IllegalArgumentException.class,
+                () -> reservationService.changeTime(1L, noon, eleven));
+
+        // then - 시간 검증이 겹침 쿼리보다 먼저 (잘못된 값으로 DB를 조회하지 않는다)
+        verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
     }
 }

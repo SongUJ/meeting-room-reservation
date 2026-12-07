@@ -28,6 +28,22 @@ public interface SpringDataReservationRepository extends JpaRepository<Reservati
         @Param("lowerBound") LocalDateTime lowerBound
     );
 
+    @Query("""
+            select count(r) > 0 from Reservation r
+             where r.room.id = :roomId
+               and r.startAt >= :lowerBound
+               and r.startAt < :endAt
+               and r.endAt   > :startAt
+               and r.id     <> :excludeId
+            """)
+    boolean existsOverlapExcluding(
+        @Param("roomId") Long roomId,
+        @Param("startAt") LocalDateTime startAt,
+        @Param("endAt") LocalDateTime endAt,
+        @Param("lowerBound") LocalDateTime lowerBound,
+        @Param("excludeId") Long excludeId
+    );
+
     @Query("select r from Reservation r join fetch r.room")
     List<Reservation> findPage(Pageable pageable);
 

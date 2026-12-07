@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,9 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.github.songuj.meetingroom.reservation.dto.ReservationReqDTO;
 import io.github.songuj.meetingroom.reservation.dto.ReservationResDTO;
+import io.github.songuj.meetingroom.reservation.dto.ReservationTimeReqDTO;
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import io.github.songuj.meetingroom.reservation.service.ReservationService;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 
 // @RestController	return한 객체를 JSON으로 바꿔 응답 본문에 넣음
 // @RequestMapping("/reservations")	클래스에 붙임. URL 앞부분
@@ -31,13 +34,14 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/reservations")
+@RequiredArgsConstructor
 public class ReservationController {
     
     private final ReservationService reservationService;
 
-    public ReservationController(ReservationService reservationService) {
-        this.reservationService = reservationService;
-    }
+    // public ReservationController(ReservationService reservationService) { -- @RequiredArgsConstructor 있어서 생성자 알아서 만들어줌
+    //     this.reservationService = reservationService;
+    // }
 
     @PostMapping 
     public ResponseEntity<ReservationResDTO> reserve(@Valid @RequestBody ReservationReqDTO reservationReqDTO) {
@@ -69,6 +73,16 @@ public class ReservationController {
         List<Reservation> reservations = reservationService.findPage(page, size);
 
         return reservations.stream().map(r -> ReservationResDTO.from(r)).toList();
+    }
+
+    // PATCH: 자원의 "일부"(시간)만 바꿀 때. 응답은 200 + 바뀐 예약 (다시 조회하지 않아도 결과 확인 가능)
+    @PatchMapping("/{id}")
+    public ReservationResDTO changeTime(@PathVariable Long id,
+                                        @Valid @RequestBody ReservationTimeReqDTO reservationTimeReqDTO) {
+        Reservation changed = reservationService.changeTime(id, reservationTimeReqDTO.start(), reservationTimeReqDTO.end());
+
+        // 트랜잭션 밖이지만 getRoom().getName()이 안전함: 서비스의 findById()가 @EntityGraph로 진짜 Room을 가져옴
+        return ReservationResDTO.from(changed);
     }
 
 }

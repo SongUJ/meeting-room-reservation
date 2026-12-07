@@ -48,4 +48,11 @@ public class JpaReservationRepository implements ReservationRepository {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
         return jpa.findPage(pageable);
     }
+
+    @Override 
+    public boolean existsOverlapExcluding(Long roomId, LocalDateTime start, LocalDateTime end, Long excludeId) {
+        LocalDateTime lowerBound = start.minus(Reservation.MAX_DURATION);
+
+        return jpa.existsOverlapExcluding(roomId, start, end, lowerBound, excludeId);
+    }
 }

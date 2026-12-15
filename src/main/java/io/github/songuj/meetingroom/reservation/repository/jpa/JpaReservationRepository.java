@@ -30,6 +30,11 @@ public class JpaReservationRepository implements ReservationRepository {
     }
 
     @Override
+    public Optional<Reservation> findByIdForUpdate(Long id) {
+        return jpa.findWithRoomByIdForUpdate(id);
+    }
+
+    @Override
     public void deleteById(Long id) {
         jpa.deleteById(id);
     }

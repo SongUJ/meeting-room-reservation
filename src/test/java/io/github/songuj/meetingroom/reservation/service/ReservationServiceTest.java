@@ -50,7 +50,7 @@ class ReservationServiceTest {
     @Test
     void 예약하면_저장소가_붙인_번호가_돌아온다() {
         // given
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(roomA));
+        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(roomA));
         when(reservationRepository.existsOverlap(1L, ten, eleven)).thenReturn(false);
         when(reservationRepository.save(any())).thenReturn(saved);
         //given에서 return 값으로 셋팅후 when reserve를 호출한다.
@@ -67,7 +67,7 @@ class ReservationServiceTest {
     @Test
     void 없는_회의실이면_예외가_나고_저장하지_않는다() {
         // given
-        when(roomRepository.findById(99L)).thenReturn(Optional.empty());
+        when(roomRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         // when + then
         assertThrows(IllegalArgumentException.class,
@@ -99,7 +99,7 @@ class ReservationServiceTest {
     @Test
     void 겹치면_예외가_나고_저장하지_않는다() {
         // given
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(roomA));
+        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(roomA));
         when(reservationRepository.existsOverlap(1L, ten, eleven)).thenReturn(true);
 
         // when + then
@@ -116,7 +116,7 @@ class ReservationServiceTest {
     void 정확히_24시간이면_예약된다() {
         // given - compareTo(24시간) == 0 → 허용
         LocalDateTime nextDayTen = ten.plusHours(24);
-        when(roomRepository.findById(1L)).thenReturn(Optional.of(roomA));
+        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(roomA));
         when(reservationRepository.existsOverlap(1L, ten, nextDayTen)).thenReturn(false);
         when(reservationRepository.save(any())).thenReturn(saved);
 
@@ -278,12 +278,12 @@ class ReservationServiceTest {
         verify(reservationRepository).findPage(0, 20);
     }
 
-    // ---- changeTime(): 시간 변경 (찾기 → 검증 → 겹침 검사(자기 제외) → 변경) ----
+    // ---- changeTime(): 시간 변경 (찾기(락) → 검증 → 회의실 락 → 겹침 검사(자기 제외) → 변경) ----
 
     @Test
     void 겹치지_않으면_시간이_바뀌고_save는_부르지_않는다() {
         // given - saved: 1번 예약, A회의실, 10:00~11:00
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+        when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(saved));
         when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(false);
 
         // when
@@ -300,7 +300,7 @@ class ReservationServiceTest {
     @Test
     void 다른_예약과_겹치면_예외가_나고_시간은_그대로다() {
         // given
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+        when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(saved));
         when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(true);
 
         // when + then - 409로 바뀌는 예외
@@ -316,7 +316,7 @@ class ReservationServiceTest {
     @Test
     void 없는_예약이면_예외가_나고_겹침_조회를_하지_않는다() {
         // given
-        when(reservationRepository.findById(99L)).thenReturn(Optional.empty());
+        when(reservationRepository.findByIdForUpdate(99L)).thenReturn(Optional.empty());
 
         // when + then - 404로 바뀌는 예외
         assertThrows(NoSuchElementException.class,
@@ -328,7 +328,7 @@ class ReservationServiceTest {
     @Test
     void 시간이_거꾸로면_예외가_나고_겹침_조회를_하지_않는다() {
         // given
-        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+        when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(saved));
 
         // when + then
         assertThrows(IllegalArgumentException.class,

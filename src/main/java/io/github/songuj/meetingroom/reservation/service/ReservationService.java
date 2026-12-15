@@ -25,10 +25,17 @@ public class ReservationService {
         this.roomRepository = roomRepository;
     }
 
+    // 동시 예약 중복 방지: 락 → 검사 → 쓰기 순서 (8단계 04)
     @Transactional                           // 쓰는 메서드만 readOnly를 덮어씀
     public Reservation reserve(Long roomId, String reservedBy, LocalDateTime start, LocalDateTime end) {
-        Room room = validateAndGetRoom(roomId, start, end);
+        // [1] 시간 규칙 검사를 DB보다 먼저 (잘못된 요청으로 락을 잡지 않게)
+        Reservation.validateTime(start, end);
 
+        // [2] 회의실 행에 X 락(FOR UPDATE). 같은 회의실 요청은 여기서 한 줄로 서고, 앞 요청이 커밋한 뒤에 다음 줄로 넘어감
+        Room room = roomRepository.findByIdForUpdate(roomId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회의실입니다. id=" + roomId));
+
+        // [3] 락을 잡은 뒤에 겹침 검사 → 앞 요청이 커밋한 예약이 보임 (락 전에 검사하면 다시 check-then-act)
         boolean overlap = reservationRepository.existsOverlap(roomId, start, end);
 
         if (overlap) {
@@ -62,28 +69,36 @@ public class ReservationService {
         return reservationRepository.findPage(page, size);
     }
 
-    // 예약 시간 변경. 순서: 찾기 → 시간 검증 → 겹침 검사(자기 자신 제외) → 변경
+    // 예약 시간 변경. 순서: 찾기(락) → 시간 검증 → 회의실 락 → 겹침 검사(자기 자신 제외) → 변경
     @Transactional
     public Reservation changeTime(Long id, LocalDateTime start, LocalDateTime end) {
-        // [1] 없으면 NoSuchElementException → 404. @EntityGraph라 회의실(Room)도 같이 옴
-        Reservation reservation = reservationRepository.findById(id).orElseThrow();
+        // [1] 예약 행에 X 락을 걸며 찾기. 없으면 NoSuchElementException → 404. join fetch라 회의실(Room)도 같이 옴
+        //     ⚠️ 일반 SELECT(findById)로 찾으면 여기서 스냅샷이 찍혀서 [4]가 [3]의 락을 얻기 전 데이터를 읽는다
+        //        (8단계 04 [4]에서 임시 MySQL로 재현: 그사이 커밋된 예약을 못 보고 중복 저장)
+        Reservation reservation = reservationRepository.findByIdForUpdate(id).orElseThrow();
 
         // [2] 시간 규칙 검사를 겹침 쿼리보다 먼저 (잘못된 값으로 DB 조회를 하지 않게)
         Reservation.validateTime(start, end);
 
-        // [3] 자기 자신은 빼고 겹치는 예약이 있으면 409
-        if (reservationRepository.existsOverlapExcluding(reservation.getRoom().getId(), start, end, id)) {
+        // [3] reserve()와 같은 자물쇠(회의실 행 X 락). 같은 회의실의 예약·변경은 여기서 한 줄로 선다
+        //     회의실은 외래 키로 반드시 있으니 결과는 쓰지 않고 락만 잡는다
+        Long roomId = reservation.getRoom().getId();
+        roomRepository.findByIdForUpdate(roomId);
+
+        // [4] 자기 자신은 빼고 겹치는 예약이 있으면 409
+        if (reservationRepository.existsOverlapExcluding(roomId, start, end, id)) {
             throw new IllegalStateException("이미 예약된 회의실 입니다.");
         }
 
-        // [4] 검사를 모두 통과한 뒤에 변경 (먼저 바꾸면 [3]의 쿼리 전에 자동 flush로 UPDATE가 나감)
+        // [5] 검사를 모두 통과한 뒤에 변경 (먼저 바꾸면 [4]의 쿼리 전에 자동 flush로 UPDATE가 나감)
         reservation.changeTime(start, end);
 
-        // [5] save() 없음 → 커밋할 때 변경 감지가 UPDATE를 보냄
+        // [6] save() 없음 → 커밋할 때 변경 감지가 UPDATE를 보냄
         return reservation;
     }
 
-    // reserve()와 isAvailable()이 같이 쓰는 입력 검사. 통과하면 회의실을 찾아서 돌려줌
+    // isAvailable() 전용 입력 검사. 통과하면 회의실을 찾아서 돌려줌 (락 없음)
+    // reserve()는 락을 걸고 회의실을 가져와야 해서 이 메서드를 쓰지 않음 (조회 API까지 줄 세우지 않으려고)
     // (private 메서드라 @Transactional과 관계없이, 부른 메서드의 트랜잭션 안에서 실행됨)
     private Room validateAndGetRoom(Long roomId, LocalDateTime start, LocalDateTime end) {
         Reservation.validateTime(start, end);   // 시간 규칙(종료 > 시작, 24시간 이하)은 엔티티 한 곳에만 있음

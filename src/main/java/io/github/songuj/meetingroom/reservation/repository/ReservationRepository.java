@@ -11,6 +11,8 @@ public interface ReservationRepository {
 
     Optional<Reservation> findById(Long id);
 
+    Optional<Reservation> findByIdForUpdate(Long id);   // 예약 행에 X 락을 걸며 조회 (changeTime 전용)
+
     void deleteById(Long id);
 
     boolean existsOverlap(Long roomId, LocalDateTime start, LocalDateTime end);

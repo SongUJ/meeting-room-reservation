@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 // (예약 번호는 URL의 {id}로, 회의실·예약자는 바꾸지 않으니 받지 않음)
 public record ReservationTimeReqDTO(
     @NotNull LocalDateTime start,
-    @NotNull LocalDateTime end) {
+    @NotNull LocalDateTime end,
+    @NotNull Long version) {
 
 }

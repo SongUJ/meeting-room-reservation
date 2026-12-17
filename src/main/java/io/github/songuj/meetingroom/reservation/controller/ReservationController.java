@@ -30,8 +30,9 @@ import lombok.RequiredArgsConstructor;
 // @RequestBody	요청 본문 JSON을 이 매개변수 객체로 바꿈
 // @Valid	바꾼 뒤 ⑧의 @NotBlank/@NotNull을 검사함. 없으면 검사 안 해요
 // @PathVariable	URL의 {id} 값을 매개변수에 넣음 (/reservations/3 → id = 3)
+// @PathVariable("id"), @RequestParam(name = "page")	이름을 직접 적음. 생략하면 컴파일된 매개변수 이름에 기대는데,
+//                	VS Code 디버거로 띄우면 그 이름이 없어서 400 + Swagger에 입력칸이 안 나옴 (Gradle 빌드는 -parameters로 남겨서 괜찮음)
 // @ResponseStatus(HttpStatus.NO_CONTENT)	성공하면 200 대신 204로 응답
-
 @RestController
 @RequestMapping("/reservations")
 @RequiredArgsConstructor
@@ -53,7 +54,7 @@ public class ReservationController {
     }
 
     @GetMapping("/{id}")
-    public ReservationResDTO findById(@PathVariable Long id) {
+    public ReservationResDTO findById(@PathVariable("id") Long id) {
         Reservation reservation = reservationService.findById(id);
 
         return ReservationResDTO.from(reservation);
@@ -62,14 +63,14 @@ public class ReservationController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteById(@PathVariable Long id) {
+    public void deleteById(@PathVariable("id") Long id) {
         reservationService.deleteById(id);
     }
 
     @GetMapping
     public List<ReservationResDTO> findPage(
-        @RequestParam(defaultValue = "0") int page,
-        @RequestParam(defaultValue = "20") int size) {
+        @RequestParam(name = "page", defaultValue = "0") int page,
+        @RequestParam(name = "size", defaultValue = "20") int size) {
         List<Reservation> reservations = reservationService.findPage(page, size);
 
         return reservations.stream().map(r -> ReservationResDTO.from(r)).toList();
@@ -77,9 +78,9 @@ public class ReservationController {
 
     // PATCH: 자원의 "일부"(시간)만 바꿀 때. 응답은 200 + 바뀐 예약 (다시 조회하지 않아도 결과 확인 가능)
     @PatchMapping("/{id}")
-    public ReservationResDTO changeTime(@PathVariable Long id,
+    public ReservationResDTO changeTime(@PathVariable("id") Long id,
                                         @Valid @RequestBody ReservationTimeReqDTO reservationTimeReqDTO) {
-        Reservation changed = reservationService.changeTime(id, reservationTimeReqDTO.start(), reservationTimeReqDTO.end());
+        Reservation changed = reservationService.changeTime(id, reservationTimeReqDTO.start(), reservationTimeReqDTO.end(), reservationTimeReqDTO.version());
 
         // 트랜잭션 밖이지만 getRoom().getName()이 안전함: 서비스의 findById()가 @EntityGraph로 진짜 Room을 가져옴
         return ReservationResDTO.from(changed);

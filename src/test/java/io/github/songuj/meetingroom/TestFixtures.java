@@ -24,6 +24,8 @@ public final class TestFixtures {
                                           LocalDateTime start, LocalDateTime end) {
         Reservation reservation = new Reservation(room, reservedBy, start, end);
         ReflectionTestUtils.setField(reservation, "id", id);
+        // DB에서 읽은 예약처럼 version도 채운다 (처음 INSERT된 예약은 0). 비워 두면 changeTime()의 버전 비교에서 NullPointerException
+        ReflectionTestUtils.setField(reservation, "version", 0L);
         return reservation;
     }
 }

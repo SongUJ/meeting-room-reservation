@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -165,6 +166,19 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.message").value("예약을 찾을 수 없습니다."));
     }
 
+    @Test
+    void 취소하는_사이에_누가_수정했으면_409() throws Exception {
+        // given - 삭제 중 @Version의 "where version = ?"에 걸린 상황 (Hibernate가 0행 삭제를 보고 던지는 예외)
+        doThrow(new ObjectOptimisticLockingFailureException(Reservation.class, 1L))
+                .when(reservationService).deleteById(1L);
+
+        // when + then - 500이 아니라 409 + 버전 비교와 같은 메시지
+        mockMvc.perform(delete("/reservations/1"))
+                .andDo(print())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("다른 사용자가 먼저 수정했습니다. 새로 고침 후 다시 시도하세요."));
+    }
+
     // ---- 목록: GET /reservations?page=&size= ----
 
     @Test
@@ -209,12 +223,17 @@ class ReservationControllerTest {
 
     // 11:00~12:00으로 바꾸는 요청 본문 (시간 2개만)
     String timeBody = """
-            {"start":"2026-11-13T11:00:00","end":"2026-11-13T12:00:00"}
+            {"start":"2026-11-13T11:00:00","end":"2026-11-13T12:00:00","version":0}
             """;
 
     // start만 빠짐(null)
     String noStartTimeBody = """
-            {"end":"2026-11-13T12:00:00"}
+            {"end":"2026-11-13T12:00:00","version":0}
+            """;
+
+    // version만 빠짐(null)
+    String noVersionTimeBody = """
+            {"start":"2026-11-13T11:00:00","end":"2026-11-13T12:00:00"}
             """;
 
     @Test
@@ -224,7 +243,7 @@ class ReservationControllerTest {
         LocalDateTime end = LocalDateTime.of(2026, 11, 13, 12, 0);
         Reservation changed = reservation(1L, room(1L, "A회의실"), "홍길동", start, end);
 
-        when(reservationService.changeTime(1L, start, end)).thenReturn(changed);
+        when(reservationService.changeTime(1L, start, end, 0L)).thenReturn(changed);
 
         // when + then - 201도 204도 아닌 200, 본문에 바뀐 예약
         mockMvc.perform(patch("/reservations/1")
@@ -233,10 +252,11 @@ class ReservationControllerTest {
                 .andDo(print())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.room").value("A회의실"));
+                .andExpect(jsonPath("$.room").value("A회의실"))
+                .andExpect(jsonPath("$.version").value(0));
 
-        // then - URL의 {id}와 본문의 시간 2개가 서비스에 그대로 넘어갔는지
-        verify(reservationService).changeTime(1L, start, end);
+        // then - URL의 {id}와 본문의 시간 2개·version이 서비스에 그대로 넘어갔는지
+        verify(reservationService).changeTime(1L, start, end, 0L);
     }
 
     @Test
@@ -249,7 +269,38 @@ class ReservationControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("start 값이 비어 있습니다."));
 
-        verify(reservationService, never()).changeTime(any(), any(), any());
+        verify(reservationService, never()).changeTime(any(), any(), any(), any());
+    }
+
+    @Test
+    void 시간_변경에서_version이_없으면_400이고_서비스를_부르지_않는다() throws Exception {
+        // when + then - version이 없으면 버전 비교를 건너뛰고 덮어쓰게 되므로 입구에서 막는다
+        mockMvc.perform(patch("/reservations/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(noVersionTimeBody))
+                .andDo(print())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("version 값이 비어 있습니다."));
+
+        verify(reservationService, never()).changeTime(any(), any(), any(), any());
+    }
+
+    @Test
+    void 시간_변경에서_그사이_누가_수정했으면_409() throws Exception {
+        // given - 서비스가 버전 불일치로 거절한다고 정함
+        LocalDateTime start = LocalDateTime.of(2026, 11, 13, 11, 0);
+        LocalDateTime end = LocalDateTime.of(2026, 11, 13, 12, 0);
+
+        when(reservationService.changeTime(1L, start, end, 0L))
+                .thenThrow(new IllegalStateException("다른 사용자가 먼저 수정했습니다. 새로 고침 후 다시 시도하세요."));
+
+        // when + then
+        mockMvc.perform(patch("/reservations/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(timeBody))
+                .andDo(print())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("다른 사용자가 먼저 수정했습니다. 새로 고침 후 다시 시도하세요."));
     }
 
     @Test
@@ -258,7 +309,7 @@ class ReservationControllerTest {
         LocalDateTime start = LocalDateTime.of(2026, 11, 13, 11, 0);
         LocalDateTime end = LocalDateTime.of(2026, 11, 13, 12, 0);
 
-        when(reservationService.changeTime(1L, start, end))
+        when(reservationService.changeTime(1L, start, end, 0L))
                 .thenThrow(new IllegalStateException("이미 예약된 회의실 입니다."));
 
         // when + then
@@ -276,7 +327,7 @@ class ReservationControllerTest {
         LocalDateTime start = LocalDateTime.of(2026, 11, 13, 11, 0);
         LocalDateTime end = LocalDateTime.of(2026, 11, 13, 12, 0);
 
-        when(reservationService.changeTime(99L, start, end)).thenThrow(new NoSuchElementException());
+        when(reservationService.changeTime(99L, start, end, 0L)).thenThrow(new NoSuchElementException());
 
         // when + then
         mockMvc.perform(patch("/reservations/99")

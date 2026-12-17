@@ -15,6 +15,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -47,6 +48,9 @@ public class Reservation {
 
     @Column(name="end_at", nullable = false)
     private LocalDateTime endAt;
+
+    @Version
+    private Long version;
 
     public Reservation(Room room, String reservedBy, LocalDateTime startAt, LocalDateTime endAt) {
         validateTime(startAt, endAt);   // 잘못된 예약은 만들 수조차 없게

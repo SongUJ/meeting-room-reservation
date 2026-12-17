@@ -22,9 +22,9 @@ public class AvailabilityController {
 
     @GetMapping("/rooms/{roomId}/availability")
     public AvailabilityResDTO check(
-        @PathVariable Long roomId,
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end
+        @PathVariable("roomId") Long roomId,
+        @RequestParam("start") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
+        @RequestParam("end") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end
     ) {
         boolean available = reservationService.isAvailable(roomId, start, end);
 

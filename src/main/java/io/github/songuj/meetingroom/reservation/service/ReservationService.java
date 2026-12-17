@@ -69,31 +69,38 @@ public class ReservationService {
         return reservationRepository.findPage(page, size);
     }
 
-    // 예약 시간 변경. 순서: 찾기(락) → 시간 검증 → 회의실 락 → 겹침 검사(자기 자신 제외) → 변경
+    // 예약 시간 변경. 순서: 찾기(락) → 버전 비교 → 시간 검증 → 회의실 락 → 겹침 검사(자기 자신 제외) → 변경
     @Transactional
-    public Reservation changeTime(Long id, LocalDateTime start, LocalDateTime end) {
+    public Reservation changeTime(Long id, LocalDateTime start, LocalDateTime end, Long version) {
         // [1] 예약 행에 X 락을 걸며 찾기. 없으면 NoSuchElementException → 404. join fetch라 회의실(Room)도 같이 옴
-        //     ⚠️ 일반 SELECT(findById)로 찾으면 여기서 스냅샷이 찍혀서 [4]가 [3]의 락을 얻기 전 데이터를 읽는다
+        //     ⚠️ 일반 SELECT(findById)로 찾으면 여기서 스냅샷이 찍혀서 [5]가 [4]의 락을 얻기 전 데이터를 읽는다
         //        (8단계 04 [4]에서 임시 MySQL로 재현: 그사이 커밋된 예약을 못 보고 중복 저장)
         Reservation reservation = reservationRepository.findByIdForUpdate(id).orElseThrow();
 
-        // [2] 시간 규칙 검사를 겹침 쿼리보다 먼저 (잘못된 값으로 DB 조회를 하지 않게)
+        // [2] 낙관적 락: 화면이 본 버전과 지금 버전이 다르면 그사이 누가 수정한 것 → 409 (갱신 분실 방지)
+        //     [1]에서 예약 행에 X 락을 잡았으니 비교 후 저장까지 남이 버전을 바꿀 수 없다
+        //     Long은 객체라 != 는 같은 객체인지를 본다 (-128~127만 캐시돼서 128부터 틀림) → equals로 값 비교
+        if (!reservation.getVersion().equals(version)) {
+            throw new IllegalStateException("다른 사용자가 먼저 수정했습니다. 새로 고침 후 다시 시도하세요.");
+        }
+
+        // [3] 시간 규칙 검사를 겹침 쿼리보다 먼저 (잘못된 값으로 DB 조회를 하지 않게)
         Reservation.validateTime(start, end);
 
-        // [3] reserve()와 같은 자물쇠(회의실 행 X 락). 같은 회의실의 예약·변경은 여기서 한 줄로 선다
+        // [4] reserve()와 같은 자물쇠(회의실 행 X 락). 같은 회의실의 예약·변경은 여기서 한 줄로 선다
         //     회의실은 외래 키로 반드시 있으니 결과는 쓰지 않고 락만 잡는다
         Long roomId = reservation.getRoom().getId();
         roomRepository.findByIdForUpdate(roomId);
 
-        // [4] 자기 자신은 빼고 겹치는 예약이 있으면 409
+        // [5] 자기 자신은 빼고 겹치는 예약이 있으면 409
         if (reservationRepository.existsOverlapExcluding(roomId, start, end, id)) {
             throw new IllegalStateException("이미 예약된 회의실 입니다.");
         }
 
-        // [5] 검사를 모두 통과한 뒤에 변경 (먼저 바꾸면 [4]의 쿼리 전에 자동 flush로 UPDATE가 나감)
+        // [6] 검사를 모두 통과한 뒤에 변경 (먼저 바꾸면 [5]의 쿼리 전에 자동 flush로 UPDATE가 나감)
         reservation.changeTime(start, end);
 
-        // [6] save() 없음 → 커밋할 때 변경 감지가 UPDATE를 보냄
+        // [7] save() 없음 → 커밋할 때 변경 감지가 UPDATE를 보냄 (Hibernate가 version + 1, where version = ? 를 자동으로 붙임)
         return reservation;
     }
 

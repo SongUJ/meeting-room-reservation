@@ -20,6 +20,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import io.github.songuj.meetingroom.reservation.repository.ReservationRepository;
@@ -278,7 +279,8 @@ class ReservationServiceTest {
         verify(reservationRepository).findPage(0, 20);
     }
 
-    // ---- changeTime(): 시간 변경 (찾기(락) → 검증 → 회의실 락 → 겹침 검사(자기 제외) → 변경) ----
+    // ---- changeTime(): 시간 변경 (찾기(락) → 버전 비교 → 검증 → 회의실 락 → 겹침 검사(자기 제외) → 변경) ----
+    // saved의 version은 TestFixtures가 0으로 채움 → 화면이 본 버전도 0L로 넘김
 
     @Test
     void 겹치지_않으면_시간이_바뀌고_save는_부르지_않는다() {
@@ -287,7 +289,7 @@ class ReservationServiceTest {
         when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(false);
 
         // when
-        Reservation result = reservationService.changeTime(1L, eleven, noon);
+        Reservation result = reservationService.changeTime(1L, eleven, noon, 0L);
 
         // then - 엔티티의 시간이 바뀌었다
         assertEquals(eleven, result.getStartAt());
@@ -305,7 +307,7 @@ class ReservationServiceTest {
 
         // when + then - 409로 바뀌는 예외
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> reservationService.changeTime(1L, eleven, noon));
+                () -> reservationService.changeTime(1L, eleven, noon, 0L));
         assertEquals("이미 예약된 회의실 입니다.", e.getMessage());
 
         // then - 겹침 검사가 변경보다 먼저라서 엔티티는 안 바뀌었다
@@ -320,7 +322,7 @@ class ReservationServiceTest {
 
         // when + then - 404로 바뀌는 예외
         assertThrows(NoSuchElementException.class,
-                () -> reservationService.changeTime(99L, eleven, noon));
+                () -> reservationService.changeTime(99L, eleven, noon, 0L));
 
         verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
     }
@@ -332,9 +334,43 @@ class ReservationServiceTest {
 
         // when + then
         assertThrows(IllegalArgumentException.class,
-                () -> reservationService.changeTime(1L, noon, eleven));
+                () -> reservationService.changeTime(1L, noon, eleven, 0L));
 
         // then - 시간 검증이 겹침 쿼리보다 먼저 (잘못된 값으로 DB를 조회하지 않는다)
         verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
+    }
+
+    @Test
+    void 화면이_본_버전과_다르면_예외가_나고_회의실_락도_겹침_조회도_하지_않는다() {
+        // given - DB의 예약은 버전 1 (그사이 누가 한 번 수정함), 화면은 버전 0을 보고 저장
+        ReflectionTestUtils.setField(saved, "version", 1L);
+        when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(saved));
+
+        // when + then - 409로 바뀌는 예외
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> reservationService.changeTime(1L, eleven, noon, 0L));
+        assertEquals("다른 사용자가 먼저 수정했습니다. 새로 고침 후 다시 시도하세요.", e.getMessage());
+
+        // then - 거절할 요청이 회의실 락을 잡아 다른 요청을 기다리게 하지 않는다
+        verify(roomRepository, never()).findByIdForUpdate(any());
+        verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
+
+        // then - 시간도 그대로
+        assertEquals(ten, saved.getStartAt());
+        assertEquals(eleven, saved.getEndAt());
+    }
+
+    @Test
+    void 버전이_128_이상이어도_같은_값이면_통과한다() {
+        // given - Long 캐시(-128~127) 밖의 값. != 로 비교했다면 서로 다른 객체라 여기서 실패
+        ReflectionTestUtils.setField(saved, "version", 128L);
+        when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(saved));
+        when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(false);
+
+        // when - Long.valueOf(128)은 매번 새 객체
+        Reservation result = reservationService.changeTime(1L, eleven, noon, Long.valueOf(128));
+
+        // then
+        assertEquals(eleven, result.getStartAt());
     }
 }

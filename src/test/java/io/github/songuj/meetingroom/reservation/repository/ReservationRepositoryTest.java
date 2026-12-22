@@ -18,26 +18,23 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.context.annotation.Import;
 
 import io.github.songuj.meetingroom.member.entity.Member;
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
-import io.github.songuj.meetingroom.reservation.repository.jpa.JpaReservationRepository;
 import io.github.songuj.meetingroom.room.entity.Room;
 
 // 저장소 계층만 띄우는 테스트 (컨트롤러·서비스는 안 뜸). 예전 MemoryReservationRepositoryTest를 옮긴 것
 // - @DataJpaTest: JPA 관련 빈만 띄우고, 테스트마다 트랜잭션을 열었다가 끝나면 롤백 → DB에 데이터가 남지 않음
 // - replace = NONE: 내장 DB(H2)로 바꾸지 말고 application.properties의 MySQL을 그대로 쓴다
 //   (실제로 돌아갈 DB에서 메서드 이름 쿼리·겹침 조건이 맞는지 확인하려고)
-// - @Import: @DataJpaTest는 Spring Data 저장소만 띄우고 우리가 만든 @Repository 클래스는 안 띄워서 직접 넣는다
+// - ReservationRepository는 Spring Data 인터페이스라 @DataJpaTest가 알아서 띄운다 (예전 구현 클래스 시절의 @Import는 9단계 04 뒤 리팩터링에서 삭제)
 // ⚠️ MySQL이 떠 있고 테이블이 만들어져 있어야 한다 (README 7-4)
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")  // ← 통계 켜기
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import(JpaReservationRepository.class)
-class JpaReservationRepositoryTest {
+class ReservationRepositoryTest {
 
     @Autowired
-    JpaReservationRepository repository;
+    ReservationRepository repository;
 
     @Autowired
     TestEntityManager em;   // 테스트에서 회의실 같은 준비 데이터를 넣을 때 쓰는 도구

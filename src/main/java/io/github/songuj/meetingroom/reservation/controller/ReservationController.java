@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -21,6 +22,7 @@ import io.github.songuj.meetingroom.reservation.dto.ReservationResDTO;
 import io.github.songuj.meetingroom.reservation.dto.ReservationTimeReqDTO;
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import io.github.songuj.meetingroom.reservation.service.ReservationService;
+import io.github.songuj.meetingroom.security.LoginMember;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -45,9 +47,11 @@ public class ReservationController {
     // }
 
     @PostMapping 
-    public ResponseEntity<ReservationResDTO> reserve(@Valid @RequestBody ReservationReqDTO reservationReqDTO) {
-        // 1. request의 값 4개로 서비스 reserve 호출
-        Reservation saved = reservationService.reserve(reservationReqDTO.roomId(), reservationReqDTO.reservedBy(), reservationReqDTO.start(), reservationReqDTO.end());
+    public ResponseEntity<ReservationResDTO> reserve(@AuthenticationPrincipal LoginMember loginMember,
+                                                     @Valid @RequestBody ReservationReqDTO reservationReqDTO) {
+        // 1. 예약자는 요청 본문이 아니라 토큰에서 꺼낸 로그인 회원 (JwtAuthFilter가 SecurityContext에 넣은 LoginMember)
+        //    본문에 reservedBy를 넣어 보내도 DTO에 그 필드가 없어서 Jackson이 무시한다
+        Reservation saved = reservationService.reserve(reservationReqDTO.roomId(), loginMember.id(), reservationReqDTO.start(), reservationReqDTO.end());
 
         // 2. return ResponseEntity.created(URI.create("/reservations/" + 번호)).body(응답 DTO);
         return ResponseEntity.created(URI.create("/reservations/" + saved.getId())).body(ReservationResDTO.from(saved));
@@ -63,8 +67,8 @@ public class ReservationController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deleteById(@PathVariable("id") Long id) {
-        reservationService.deleteById(id);
+    public void deleteById(@PathVariable("id") Long id, @AuthenticationPrincipal LoginMember loginMember) {
+        reservationService.deleteById(id, loginMember);
     }
 
     @GetMapping
@@ -78,9 +82,9 @@ public class ReservationController {
 
     // PATCH: 자원의 "일부"(시간)만 바꿀 때. 응답은 200 + 바뀐 예약 (다시 조회하지 않아도 결과 확인 가능)
     @PatchMapping("/{id}")
-    public ReservationResDTO changeTime(@PathVariable("id") Long id,
+    public ReservationResDTO changeTime(@PathVariable("id") Long id, @AuthenticationPrincipal LoginMember loginMember,
                                         @Valid @RequestBody ReservationTimeReqDTO reservationTimeReqDTO) {
-        Reservation changed = reservationService.changeTime(id, reservationTimeReqDTO.start(), reservationTimeReqDTO.end(), reservationTimeReqDTO.version());
+        Reservation changed = reservationService.changeTime(id, reservationTimeReqDTO.start(), reservationTimeReqDTO.end(), reservationTimeReqDTO.version(), loginMember);
 
         // 트랜잭션 밖이지만 getRoom().getName()이 안전함: 서비스의 findById()가 @EntityGraph로 진짜 Room을 가져옴
         return ReservationResDTO.from(changed);

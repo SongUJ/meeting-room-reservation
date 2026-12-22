@@ -46,17 +46,18 @@ public interface SpringDataReservationRepository extends JpaRepository<Reservati
         @Param("excludeId") Long excludeId
     );
 
-    @Query("select r from Reservation r join fetch r.room")
+    @Query("select r from Reservation r join fetch r.room join fetch r.member")
     List<Reservation> findPage(Pageable pageable);
 
-    @EntityGraph(attributePaths = "room")
+    //Reservation의 room, member 필드를 가리킵니다. 테이블 이름이 아니라 필드 이름이라는 점에 주의.
+    @EntityGraph(attributePaths = {"room", "member"})
     Optional<Reservation> findWithRoomById(Long id);
 
     // changeTime() 전용: 예약 행에 X 락(FOR UPDATE)을 걸며 읽기 (8단계 04 [4])
     // 일반 SELECT로 읽으면 그 순간 REPEATABLE READ 스냅샷이 찍혀서, 뒤에 회의실 락을 얻어도
     // 겹침 검사가 락을 얻기 전의 옛날 데이터를 읽는다. 잠그며 읽기는 스냅샷을 만들지 않는다
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select r from Reservation r join fetch r.room where r.id = :id")
+    @Query("select r from Reservation r join fetch r.room join fetch r.member where r.id = :id")
     Optional<Reservation> findWithRoomByIdForUpdate(@Param("id") Long id);
 
 }

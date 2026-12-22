@@ -16,6 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import io.github.songuj.meetingroom.reservation.service.ReservationService;
+import io.github.songuj.meetingroom.member.entity.Member;
+import io.github.songuj.meetingroom.member.repository.MemberRepository;
 import io.github.songuj.meetingroom.room.entity.Room;
 import io.github.songuj.meetingroom.room.repository.RoomRepository;
 
@@ -27,15 +29,19 @@ class ReservationConcurrencyTest {
 
     @Autowired ReservationService reservationService;
     @Autowired RoomRepository roomRepository;
+    @Autowired MemberRepository memberRepository;
     @Autowired JdbcTemplate jdbcTemplate;   // 정리·건수 확인을 SQL 한 줄로 하려고
 
     Long roomId;
+    Long memberId;
 
     @BeforeEach
     void setUp() {
         // 이름이 unique라 기초 데이터·이전 실행의 잔여 데이터와 안 겹치게 시각을 붙임
         Room room = roomRepository.save(new Room("동시성테스트-" + System.nanoTime(), 4));
         roomId = room.getId();
+        // 예약자(회원). 100명 모두 같은 회원으로 예약해도 된다 (이 테스트는 "같은 회의실·같은 시간"을 보는 것)
+        memberId = memberRepository.save(new Member("concurrency-" + System.nanoTime(), "NO_LOGIN")).getId();
     }
 
     @AfterEach
@@ -43,6 +49,7 @@ class ReservationConcurrencyTest {
         // 예약이 회의실을 외래 키로 가리키므로 예약(자식) → 회의실(부모) 순서로 지운다
         jdbcTemplate.update("delete from reservation where room_id = ?", roomId);
         jdbcTemplate.update("delete from room where id = ?", roomId);
+        jdbcTemplate.update("delete from member where id = ?", memberId);   // 예약이 회원도 가리키므로 예약 다음에 지운다
     }
 
     @Test
@@ -61,12 +68,11 @@ class ReservationConcurrencyTest {
         LocalDateTime to   = from.plusHours(1);
 
         for (int i = 0; i < threadCount; i++) {
-            String reservedBy = "user" + i;
             pool.submit(() -> {
                 ready.countDown();                 // "나 준비됐어"
                 try {
                     start.await();                 // 출발 신호까지 대기
-                    reservationService.reserve(roomId, reservedBy, from, to);
+                    reservationService.reserve(roomId, memberId, from, to);
                     success.incrementAndGet();
                 } catch (IllegalStateException e) {
                     conflict.incrementAndGet();    // "이미 예약된 회의실" → 409

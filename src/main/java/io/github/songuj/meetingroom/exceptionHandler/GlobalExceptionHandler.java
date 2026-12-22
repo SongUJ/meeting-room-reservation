@@ -4,6 +4,9 @@ import java.util.NoSuchElementException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -44,7 +47,28 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ErrorResDTO invalid(MethodArgumentNotValidException e) {
-        String field = e.getBindingResult().getFieldErrors().get(0).getField();
-        return new ErrorResDTO(field + " 값이 비어 있습니다.");
+        FieldError error = e.getBindingResult().getFieldErrors().get(0);
+        String message = switch (error.getCode()) {
+            case "NotNull", "NotBlank" -> error.getField() + " 값이 비어 있습니다.";
+
+            default -> error.getDefaultMessage();
+        };
+
+        return new ErrorResDTO(message);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public ErrorResDTO loginFailed(AuthenticationException e) {
+        return new ErrorResDTO("아이디 또는 비밀번호가 틀렸습니다.");
+    }
+
+    // 서비스의 본인 확인(checkOwner)에서 막힌 경우 → 403 + 서비스가 정한 메시지
+    // (URL 규칙에서 막힌 403은 여기가 아니라 시큐리티 필터의 RestAccessDeniedHandler가 만든다)
+    // 이 메서드가 없으면 예외가 시큐리티 필터까지 올라가서 RestAccessDeniedHandler가 "권한이 없습니다."로 바꿔 버린다
+    @ExceptionHandler(AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ErrorResDTO forbidden(AccessDeniedException e) {
+        return new ErrorResDTO(e.getMessage());
     }
 }

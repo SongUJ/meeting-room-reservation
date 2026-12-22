@@ -9,6 +9,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.songuj.meetingroom.member.entity.Member;
+import io.github.songuj.meetingroom.member.repository.MemberRepository;
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import io.github.songuj.meetingroom.reservation.service.ReservationService;
 import io.github.songuj.meetingroom.room.entity.Room;
@@ -25,6 +27,9 @@ class ReservationServiceSpringBootTest {
     @Autowired
     RoomRepository roomRepository;
 
+    @Autowired
+    MemberRepository memberRepository;
+
     LocalDateTime ten    = LocalDateTime.of(2026, 11, 13, 10, 0);
     LocalDateTime eleven = LocalDateTime.of(2026, 11, 13, 11, 0);
 
@@ -32,13 +37,14 @@ class ReservationServiceSpringBootTest {
     void 예약하고_번호로_찾으면_같은_예약이_나온다() {
         // given - 테스트용 회의실 (이름은 unique라 기초 데이터와 겹치지 않게)
         Room room = roomRepository.save(new Room("테스트회의실", 4));
+        Member member = memberRepository.save(new Member("test-hong", "NO_LOGIN"));
 
         // when
-        Reservation reserved = reservationService.reserve(room.getId(), "홍길동", ten, eleven);
+        Reservation reserved = reservationService.reserve(room.getId(), member.getId(), ten, eleven);
         Reservation found = reservationService.findById(reserved.getId());
 
         // then
         assertEquals("테스트회의실", found.getRoom().getName());
-        assertEquals("홍길동", found.getReservedBy());
+        assertEquals("test-hong", found.getMember().getUsername());
     }
 }

@@ -3,13 +3,17 @@ package io.github.songuj.meetingroom.reservation.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.songuj.meetingroom.member.entity.Member;
+import io.github.songuj.meetingroom.member.repository.MemberRepository;
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import io.github.songuj.meetingroom.reservation.repository.ReservationRepository;
 import io.github.songuj.meetingroom.room.entity.Room;
 import io.github.songuj.meetingroom.room.repository.RoomRepository;
+import io.github.songuj.meetingroom.security.LoginMember;
 
 @Service
 @Transactional(readOnly = true)              // 클래스 기본값: 조회용 (스냅샷·flush 없음)
@@ -19,15 +23,17 @@ public class ReservationService {
 
     private final ReservationRepository reservationRepository;
     private final RoomRepository roomRepository;
+    private final MemberRepository memberRepository;
 
-    public ReservationService(ReservationRepository reservationRepository, RoomRepository roomRepository) {
+    public ReservationService(ReservationRepository reservationRepository, RoomRepository roomRepository, MemberRepository memberRepository) {
         this.reservationRepository = reservationRepository;
         this.roomRepository = roomRepository;
+        this.memberRepository = memberRepository;
     }
 
     // 동시 예약 중복 방지: 락 → 검사 → 쓰기 순서 (8단계 04)
     @Transactional                           // 쓰는 메서드만 readOnly를 덮어씀
-    public Reservation reserve(Long roomId, String reservedBy, LocalDateTime start, LocalDateTime end) {
+    public Reservation reserve(Long roomId, Long memberId, LocalDateTime start, LocalDateTime end) {
         // [1] 시간 규칙 검사를 DB보다 먼저 (잘못된 요청으로 락을 잡지 않게)
         Reservation.validateTime(start, end);
 
@@ -36,22 +42,27 @@ public class ReservationService {
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회의실입니다. id=" + roomId));
 
         // [3] 락을 잡은 뒤에 겹침 검사 → 앞 요청이 커밋한 예약이 보임 (락 전에 검사하면 다시 check-then-act)
-        boolean overlap = reservationRepository.existsOverlap(roomId, start, end);
-
-        if (overlap) {
+        if (reservationRepository.existsOverlap(roomId, start, end)) {
             throw new IllegalStateException("이미 예약된 회의실 입니다.");
         }
 
-        return reservationRepository.save(new Reservation(room, reservedBy, start, end));
+        // [4] 회원 조회는 락 "뒤에" (아래 함정)
+        Member member = memberRepository.findById(memberId)
+            .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 회원입니다. id=" + memberId));
+
+        return reservationRepository.save(new Reservation(room, member, start, end));
     }
 
+    // 예약 한 건 조회 (GET /reservations/{id}). 없으면 NoSuchElementException → 404
+    // deleteById()도 이 메서드로 찾는다 (없을 때의 처리를 한 곳에)
     public Reservation findById(Long id) {
         return reservationRepository.findById(id).orElseThrow();
     }
 
     @Transactional
-    public void deleteById(Long id) {
-        findById(id);                    // 없으면 여기서 NoSuchElementException이 나고 아래 줄은 실행 안 됨
+    public void deleteById(Long id, LoginMember loginMember) {
+        Reservation reservation = findById(id);   // [1] 없으면 여기서 NoSuchElementException(404)이 나고 아래 줄은 실행 안 됨
+        checkOwner(reservation, loginMember);     // [2] 남의 것이면 403
         reservationRepository.deleteById(id);
     }
 
@@ -71,11 +82,16 @@ public class ReservationService {
 
     // 예약 시간 변경. 순서: 찾기(락) → 버전 비교 → 시간 검증 → 회의실 락 → 겹침 검사(자기 자신 제외) → 변경
     @Transactional
-    public Reservation changeTime(Long id, LocalDateTime start, LocalDateTime end, Long version) {
+    public Reservation changeTime(Long id, LocalDateTime start, LocalDateTime end, Long version, LoginMember loginMember) {
         // [1] 예약 행에 X 락을 걸며 찾기. 없으면 NoSuchElementException → 404. join fetch라 회의실(Room)도 같이 옴
         //     ⚠️ 일반 SELECT(findById)로 찾으면 여기서 스냅샷이 찍혀서 [5]가 [4]의 락을 얻기 전 데이터를 읽는다
         //        (8단계 04 [4]에서 임시 MySQL로 재현: 그사이 커밋된 예약을 못 보고 중복 저장)
         Reservation reservation = reservationRepository.findByIdForUpdate(id).orElseThrow();
+
+        // ⭐ 본인 확인은 버전 비교·회의실 락보다 먼저
+        //    - 버전 비교보다 먼저: 남의 예약인데 409("다른 사용자가 먼저 수정")가 나가면 안 됨 → 403이 맞다
+        //    - 회의실 락보다 먼저: 권한 없는 요청이 같은 회의실 예약들을 줄 세우지 않게
+        checkOwner(reservation, loginMember);
 
         // [2] 낙관적 락: 화면이 본 버전과 지금 버전이 다르면 그사이 누가 수정한 것 → 409 (갱신 분실 방지)
         //     [1]에서 예약 행에 X 락을 잡았으니 비교 후 저장까지 남이 버전을 바꿀 수 없다
@@ -102,6 +118,17 @@ public class ReservationService {
 
         // [7] save() 없음 → 커밋할 때 변경 감지가 UPDATE를 보냄 (Hibernate가 version + 1, where version = ? 를 자동으로 붙임)
         return reservation;
+    }
+
+    // 본인 예약이 아니면 403. 관리자는 통과 (IDOR 방지: 로그인 확인만으로는 남의 번호를 넣은 요청을 못 막음)
+    // URL 규칙(SecurityConfig)은 주소와 역할만 볼 수 있어서, "이 예약이 이 사람 것인가"는 DB를 읽은 서비스가 확인한다
+    private void checkOwner(Reservation reservation, LoginMember loginMember) {
+        if (loginMember.isAdmin()) {
+            return;
+        }
+        if (!reservation.isOwnedBy(loginMember.id())) {
+            throw new AccessDeniedException("본인 예약만 변경·취소할 수 있습니다.");
+        }
     }
 
     // isAvailable() 전용 입력 검사. 통과하면 회의실을 찾아서 돌려줌 (락 없음)

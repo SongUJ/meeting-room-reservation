@@ -1,5 +1,8 @@
 package io.github.songuj.meetingroom.reservation.service;
 
+import static io.github.songuj.meetingroom.TestFixtures.loginAdmin;
+import static io.github.songuj.meetingroom.TestFixtures.loginUser;
+import static io.github.songuj.meetingroom.TestFixtures.member;
 import static io.github.songuj.meetingroom.TestFixtures.reservation;
 import static io.github.songuj.meetingroom.TestFixtures.room;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -20,13 +23,17 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.songuj.meetingroom.member.entity.Member;
+import io.github.songuj.meetingroom.member.repository.MemberRepository;
 import io.github.songuj.meetingroom.reservation.entity.Reservation;
 import io.github.songuj.meetingroom.reservation.repository.ReservationRepository;
 import io.github.songuj.meetingroom.reservation.service.ReservationService;
 import io.github.songuj.meetingroom.room.entity.Room;
 import io.github.songuj.meetingroom.room.repository.RoomRepository;
+import io.github.songuj.meetingroom.security.LoginMember;
 
 class ReservationServiceTest {
     // 테스트에 쓸 시각 3개 (05와 같은 방식)
@@ -35,17 +42,27 @@ class ReservationServiceTest {
     LocalDateTime noon   = LocalDateTime.of(2026, 11, 13, 12, 0);
 
     Room roomA = room(1L, "A회의실");
-    Reservation saved = reservation(1L, roomA, "홍길동", ten, eleven);
+    Member hong = member(1L, "hong");
+    Reservation saved = reservation(1L, roomA, hong, ten, eleven);   // hong(1번 회원)의 예약
+
+    LoginMember owner = loginUser(1L, "hong");    // 예약한 본인
+    LoginMember other = loginUser(2L, "kim");     // 다른 회원
+    LoginMember admin = loginAdmin(3L, "admin");  // 관리자
 
     ReservationRepository reservationRepository;
     RoomRepository roomRepository;
+    MemberRepository memberRepository;
     ReservationService reservationService;
 
     @BeforeEach
     void setUp() {
         reservationRepository = mock(ReservationRepository.class);
         roomRepository = mock(RoomRepository.class);
-        reservationService = new ReservationService(reservationRepository, roomRepository);
+        memberRepository = mock(MemberRepository.class);
+        reservationService = new ReservationService(reservationRepository, roomRepository, memberRepository);
+
+        // 예약하는 회원은 1번 hong (reserve()가 회원을 먼저 찾음)
+        when(memberRepository.findById(1L)).thenReturn(Optional.of(hong));
     }
 
     @Test
@@ -57,7 +74,7 @@ class ReservationServiceTest {
         //given에서 return 값으로 셋팅후 when reserve를 호출한다.
 
         // when
-        Reservation result = reservationService.reserve(1L, "홍길동", ten, eleven);
+        Reservation result = reservationService.reserve(1L, 1L, ten, eleven);
 
         // then
         assertEquals(1L, result.getId());
@@ -72,7 +89,7 @@ class ReservationServiceTest {
 
         // when + then
         assertThrows(IllegalArgumentException.class,
-                () -> reservationService.reserve(99L, "홍길동", ten, eleven));
+                () -> reservationService.reserve(99L, 1L, ten, eleven));
 
         // then
         verify(reservationRepository, never()).save(any());
@@ -82,7 +99,7 @@ class ReservationServiceTest {
     void 기간이_거꾸로면_예외가_나고_저장소를_부르지_않는다() {
         // when + then
         assertThrows(IllegalArgumentException.class,
-                () -> reservationService.reserve(1L, "홍길동", eleven, ten));
+                () -> reservationService.reserve(1L, 1L, eleven, ten));
 
         // then
         verifyNoInteractions(reservationRepository); // 0번(모든 메서드 검사)
@@ -92,7 +109,7 @@ class ReservationServiceTest {
     void 시작과_종료가_같으면_예외() {
         // when + then
         assertThrows(IllegalArgumentException.class,
-                () -> reservationService.reserve(1L, "홍길동", ten, ten));
+                () -> reservationService.reserve(1L, 1L, ten, ten));
 
         verifyNoInteractions(reservationRepository); // 0번(모든 메서드 검사)
     }
@@ -105,7 +122,7 @@ class ReservationServiceTest {
 
         // when + then
         assertThrows(IllegalStateException.class,
-                () -> reservationService.reserve(1L, "홍길동", ten, eleven));
+                () -> reservationService.reserve(1L, 1L, ten, eleven));
 
         // then
         verify(reservationRepository, never()).save(any());
@@ -122,7 +139,7 @@ class ReservationServiceTest {
         when(reservationRepository.save(any())).thenReturn(saved);
 
         // when
-        reservationService.reserve(1L, "홍길동", ten, nextDayTen);
+        reservationService.reserve(1L, 1L, ten, nextDayTen);
 
         // then
         verify(reservationRepository).save(any());
@@ -135,7 +152,7 @@ class ReservationServiceTest {
 
         // when + then
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> reservationService.reserve(1L, "홍길동", ten, overByOneMinute));
+                () -> reservationService.reserve(1L, 1L, ten, overByOneMinute));
         assertEquals("예약은 최대 24시간까지 가능합니다.", e.getMessage());
 
         // then - 검사에서 막혀서 겹침 조회·저장까지 안 간다
@@ -226,7 +243,7 @@ class ReservationServiceTest {
         when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
 
         // when
-        reservationService.deleteById(1L);
+        reservationService.deleteById(1L, owner);
 
         // then
         verify(reservationRepository).deleteById(1L);
@@ -238,7 +255,7 @@ class ReservationServiceTest {
         when(reservationRepository.findById(99L)).thenReturn(Optional.empty());
 
         // when + then
-        assertThrows(NoSuchElementException.class, () -> reservationService.deleteById(99L));
+        assertThrows(NoSuchElementException.class, () -> reservationService.deleteById(99L, owner));
 
         // then
         verify(reservationRepository, never()).deleteById(any());
@@ -289,7 +306,7 @@ class ReservationServiceTest {
         when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(false);
 
         // when
-        Reservation result = reservationService.changeTime(1L, eleven, noon, 0L);
+        Reservation result = reservationService.changeTime(1L, eleven, noon, 0L, owner);
 
         // then - 엔티티의 시간이 바뀌었다
         assertEquals(eleven, result.getStartAt());
@@ -307,7 +324,7 @@ class ReservationServiceTest {
 
         // when + then - 409로 바뀌는 예외
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> reservationService.changeTime(1L, eleven, noon, 0L));
+                () -> reservationService.changeTime(1L, eleven, noon, 0L, owner));
         assertEquals("이미 예약된 회의실 입니다.", e.getMessage());
 
         // then - 겹침 검사가 변경보다 먼저라서 엔티티는 안 바뀌었다
@@ -322,7 +339,7 @@ class ReservationServiceTest {
 
         // when + then - 404로 바뀌는 예외
         assertThrows(NoSuchElementException.class,
-                () -> reservationService.changeTime(99L, eleven, noon, 0L));
+                () -> reservationService.changeTime(99L, eleven, noon, 0L, owner));
 
         verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
     }
@@ -334,7 +351,7 @@ class ReservationServiceTest {
 
         // when + then
         assertThrows(IllegalArgumentException.class,
-                () -> reservationService.changeTime(1L, noon, eleven, 0L));
+                () -> reservationService.changeTime(1L, noon, eleven, 0L, owner));
 
         // then - 시간 검증이 겹침 쿼리보다 먼저 (잘못된 값으로 DB를 조회하지 않는다)
         verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
@@ -348,7 +365,7 @@ class ReservationServiceTest {
 
         // when + then - 409로 바뀌는 예외
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> reservationService.changeTime(1L, eleven, noon, 0L));
+                () -> reservationService.changeTime(1L, eleven, noon, 0L, owner));
         assertEquals("다른 사용자가 먼저 수정했습니다. 새로 고침 후 다시 시도하세요.", e.getMessage());
 
         // then - 거절할 요청이 회의실 락을 잡아 다른 요청을 기다리게 하지 않는다
@@ -368,9 +385,73 @@ class ReservationServiceTest {
         when(reservationRepository.existsOverlapExcluding(1L, eleven, noon, 1L)).thenReturn(false);
 
         // when - Long.valueOf(128)은 매번 새 객체
-        Reservation result = reservationService.changeTime(1L, eleven, noon, Long.valueOf(128));
+        Reservation result = reservationService.changeTime(1L, eleven, noon, Long.valueOf(128), owner);
 
         // then
         assertEquals(eleven, result.getStartAt());
+    }
+    // ---- 9단계 04: 예약자는 로그인한 회원, 본인 예약만 변경·취소 ----
+
+    @Test
+    void 없는_회원이면_예외가_나고_저장하지_않는다() {
+        // given - 토큰은 유효한데 그사이 회원이 지워진 경우
+        when(roomRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(roomA));
+        when(reservationRepository.existsOverlap(1L, ten, eleven)).thenReturn(false);
+        when(memberRepository.findById(99L)).thenReturn(Optional.empty());
+
+        // when + then
+        assertThrows(IllegalArgumentException.class,
+                () -> reservationService.reserve(1L, 99L, ten, eleven));
+        verify(reservationRepository, never()).save(any());
+    }
+
+    @Test
+    void 남의_예약을_취소하면_예외가_나고_삭제하지_않는다() {
+        // given - 1번 예약은 hong 것, 요청한 사람은 kim
+        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+
+        // when + then - 403으로 바뀌는 예외
+        assertThrows(AccessDeniedException.class, () -> reservationService.deleteById(1L, other));
+
+        verify(reservationRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void 관리자는_남의_예약도_취소할_수_있다() {
+        // given
+        when(reservationRepository.findById(1L)).thenReturn(Optional.of(saved));
+
+        // when
+        reservationService.deleteById(1L, admin);
+
+        // then
+        verify(reservationRepository).deleteById(1L);
+    }
+
+    @Test
+    void 남의_예약_시간을_바꾸면_예외가_나고_회의실_락도_겹침_조회도_하지_않는다() {
+        // given
+        when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(saved));
+
+        // when + then
+        AccessDeniedException e = assertThrows(AccessDeniedException.class,
+                () -> reservationService.changeTime(1L, eleven, noon, 0L, other));
+        assertEquals("본인 예약만 변경·취소할 수 있습니다.", e.getMessage());
+
+        // then - 권한 없는 요청이 회의실 락을 잡아 다른 요청을 기다리게 하지 않는다
+        verify(roomRepository, never()).findByIdForUpdate(any());
+        verify(reservationRepository, never()).existsOverlapExcluding(any(), any(), any(), any());
+        assertEquals(ten, saved.getStartAt());
+    }
+
+    @Test
+    void 남의_예약이면_버전이_달라도_409가_아니라_403이다() {
+        // given - 본인 확인이 버전 비교보다 먼저 (남에게 "그사이 수정됐다"는 정보도 주지 않는다)
+        ReflectionTestUtils.setField(saved, "version", 1L);
+        when(reservationRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(saved));
+
+        // when + then
+        assertThrows(AccessDeniedException.class,
+                () -> reservationService.changeTime(1L, eleven, noon, 0L, other));
     }
 }

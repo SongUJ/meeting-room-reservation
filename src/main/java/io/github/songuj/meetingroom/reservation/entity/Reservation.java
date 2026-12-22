@@ -3,6 +3,7 @@ package io.github.songuj.meetingroom.reservation.entity;
 import java.time.Duration;
 import java.time.LocalDateTime;
 
+import io.github.songuj.meetingroom.member.entity.Member;
 import io.github.songuj.meetingroom.room.entity.Room;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -36,12 +37,12 @@ public class Reservation {
     // DDL: room_id NOT NULL (회의실 없는 예약은 저장 불가)
     // 조회: Hibernate가 JOIN할 때 inner join 사용 (true면 left outer join) FetchType이 EAGER이거나 Hibernate가 자동으로 JOIN할 때만 적용
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "room_id",
-                foreignKey = @ForeignKey(name = "fk_reservation_room"))
+    @JoinColumn(name = "room_id", foreignKey = @ForeignKey(name = "fk_reservation_room"))
     private Room room;
 
-    @Column(nullable = false, length = 50)
-    private String reservedBy;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "member_id", foreignKey = @ForeignKey(name = "fk_reservation_member"))
+    private Member member;
 
     @Column(name="start_at", nullable = false)
     private LocalDateTime startAt;
@@ -52,10 +53,10 @@ public class Reservation {
     @Version
     private Long version;
 
-    public Reservation(Room room, String reservedBy, LocalDateTime startAt, LocalDateTime endAt) {
+    public Reservation(Room room, Member member, LocalDateTime startAt, LocalDateTime endAt) {
         validateTime(startAt, endAt);   // 잘못된 예약은 만들 수조차 없게
         this.room = room;
-        this.reservedBy = reservedBy;
+        this.member = member;
         this.startAt = startAt;
         this.endAt = endAt;
     }
@@ -66,6 +67,13 @@ public class Reservation {
         validateTime(startAt, endAt);   // 실패하면 여기서 예외 → 아래 두 줄은 실행 안 됨 (필드는 원래 값 그대로)
         this.startAt = startAt;
         this.endAt = endAt;
+    }
+
+    // 이 예약이 memberId 회원의 것인지 (서비스의 본인 확인 checkOwner에서 씀)
+    // Long끼리 == 는 숫자가 아니라 "같은 객체인지"를 비교 → -128~127만 우연히 맞고 128부터 틀림 (8단계 04 [6]) → equals
+    // member.getId()는 LAZY 프록시여도 쿼리 없이 꺼낼 수 있다 (프록시가 id는 이미 들고 있음)
+    public boolean isOwnedBy(Long memberId) {
+        return member.getId().equals(memberId);
     }
 
     // 서비스의 isAvailable()처럼 "엔티티 없이" 시간만 검사할 때도 쓰려고 static

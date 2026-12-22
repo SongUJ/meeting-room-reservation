@@ -14,16 +14,21 @@ import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import io.github.songuj.meetingroom.reservation.service.ReservationService;
+import io.github.songuj.meetingroom.security.jwt.JwtProvider;
+import io.github.songuj.meetingroom.security.config.SecurityConfig;
 
 // 겹침 조회 API의 웹 계층만 확인 (서비스는 가짜)
 // - 쿼리 파라미터(?start=...&end=...)가 LocalDateTime으로 잘 바뀌는지 (@DateTimeFormat)
 // - 서비스 결과가 {"available": true/false} 로 나가는지
 // - 겹쳐도 에러가 아니라 200 + false 인지 (예약하기 POST의 409와 다른 점)
+// 9단계 04: 빈 시간 조회는 로그인 없이 열려 있다 → 아래 테스트는 전부 토큰 없이 요청한다
 @WebMvcTest(AvailabilityController.class)
+@Import({SecurityConfig.class, JwtProvider.class})
 class AvailabilityControllerTest {
 
     @Autowired

@@ -9,6 +9,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
+import io.github.songuj.meetingroom.common.logging.RequestLogFilter;
 import io.github.songuj.meetingroom.security.handler.RestAccessDeniedHandler;
 import io.github.songuj.meetingroom.security.handler.RestAuthenticationEntryPoint;
 import io.github.songuj.meetingroom.security.jwt.JwtAuthFilter;
@@ -39,7 +40,9 @@ public class SecurityConfig {
                         .authenticationEntryPoint(new RestAuthenticationEntryPoint())   // 누군지 모름 → 401
                         .accessDeniedHandler(new RestAccessDeniedHandler()))           // 권한 없음 → 403
                 // 토큰 확인 필터를 시큐리티 기본 로그인 필터 자리 앞에 끼운다 (@Component가 아니라 여기서 new)
-                .addFilterBefore(new JwtAuthFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(new JwtAuthFilter(jwtProvider), UsernamePasswordAuthenticationFilter.class)
+                // 요청 로그: JwtAuthFilter 바로 뒤 (회원 번호를 알 수 있고, 401·403 응답보다 바깥)
+                .addFilterAfter(new RequestLogFilter(), JwtAuthFilter.class);
 
         return http.build();
     }

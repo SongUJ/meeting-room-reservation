@@ -36,3 +36,6 @@ out/
 ### VS Code ###
 .vscode/
 .env
+
+### 로그 파일 (logging.file.name=logs/app.log) ###
+logs/

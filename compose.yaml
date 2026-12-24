@@ -1,0 +1,68 @@
+# 포트폴리오를 서버 2대 + MySQL + Redis로 띄우기 (10단계 02)
+# 실행: docker compose up -d --build   /   끄기: docker compose down   /   데이터까지 지우기: docker compose down -v
+# ${...} 값은 같은 폴더의 .env 에서 읽는다 (.env는 git에 올리지 않는다)
+
+services:
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: meetingroom
+      DB_USER: ${DB_USER}                 # init/02-app-user.sh 가 앱 계정을 만들 때 씀
+      DB_PASSWORD: ${DB_PASSWORD}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    ports:
+      - "3308:3306"                       # Workbench 접속용. 3307은 mysql-study가 씀
+    volumes:
+      - mysql-data:/var/lib/mysql         # 데이터는 볼륨에 → 컨테이너를 지워도 남음
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro   # 볼륨이 비어 있을 때 한 번만 실행
+    healthcheck:
+      # -h 127.0.0.1: TCP로 확인. 초기화 중의 임시 서버는 TCP를 안 열어서 여기서 실패한다
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 60                         # 첫 실행은 100만 건 적재로 몇 분 걸림
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec"]
+    volumes:
+      - redis-data:/data                  # AOF 파일이 여기에 쌓임
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # ports 없음: 앱은 같은 네트워크에서 redis:6379 로 찾는다. PC에서 열 이유가 없다
+
+  app1:
+    build: .
+    environment: &app-env                 # &: 이 묶음에 이름을 붙여 app2에서 재사용
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/meetingroom?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+    ports:
+      - "8081:8081"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  app2:
+    build: .
+    environment: *app-env                 # *: app1에서 이름 붙인 묶음을 그대로 씀
+    ports:
+      - "8082:8081"                       # PC 8082 → 컨테이너 안 8081
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  mysql-data:
+  redis-data:
